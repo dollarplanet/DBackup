@@ -1,0 +1,196 @@
+using BackupManager.Application;
+using BackupManager.Domain;
+using BackupManager.Infrastructure;
+using Microsoft.Data.Sqlite;
+using Xunit;
+
+namespace BackupManager.UnitTests;
+
+public class SqliteStorageTests
+{
+    [Fact]
+    public async Task Initialize_IsIdempotent_AndSetsVersion()
+    {
+        await using var ctx = await TestContext.CreateAsync();
+        await SqliteDatabaseInitializer.InitializeAsync(ctx.Factory);
+
+        await using var connection = await ctx.Factory.OpenAsync(CancellationToken.None);
+        await using var command = connection.CreateCommand();
+        command.CommandText = "PRAGMA user_version;";
+        var version = Convert.ToInt32(await command.ExecuteScalarAsync());
+        Assert.Equal(SqliteDatabaseInitializer.LatestVersion, version);
+    }
+
+    [Fact]
+    public async Task ProfileCrud_RoundTripsAllFields()
+    {
+        await using var ctx = await TestContext.CreateAsync();
+        var profile = ctx.NewProfile("Billing Harian");
+        profile.ScheduleEnabled = true;
+        profile.ScheduleKind = ScheduleKind.Weekly;
+        profile.ScheduleTime = new TimeOnly(3, 45);
+        profile.ScheduleDays = [DayOfWeek.Monday, DayOfWeek.Friday];
+        profile.TlsMode = TlsMode.Preferred;
+        profile.TlsCaPath = "/etc/ssl/ca.pem";
+
+        await ctx.ProfileRepository.AddAsync(profile, CancellationToken.None);
+        var loaded = await ctx.ProfileRepository.GetByIdAsync(profile.Id, CancellationToken.None);
+
+        Assert.NotNull(loaded);
+        Assert.Equal(profile.Name, loaded!.Name);
+        Assert.Equal(profile.Host, loaded.Host);
+        Assert.Equal(profile.Port, loaded.Port);
+        Assert.Equal(profile.SecretRef, loaded.SecretRef);
+        Assert.Equal(TlsMode.Preferred, loaded.TlsMode);
+        Assert.Equal("/etc/ssl/ca.pem", loaded.TlsCaPath);
+        Assert.Equal(["users", "orders"], loaded.SelectedTables);
+        Assert.True(loaded.ScheduleEnabled);
+        Assert.Equal(ScheduleKind.Weekly, loaded.ScheduleKind);
+        Assert.Equal(new TimeOnly(3, 45), loaded.ScheduleTime);
+        Assert.Equal([DayOfWeek.Monday, DayOfWeek.Friday], loaded.ScheduleDays);
+        Assert.Equal(profile.CreatedAtUtc, loaded.CreatedAtUtc);
+        Assert.Null(loaded.LastRunAtUtc);
+
+        loaded.Name = "Billing Malam";
+        loaded.SelectedTables = ["invoices"];
+        loaded.IsEnabled = false;
+        await ctx.ProfileRepository.UpdateAsync(loaded, CancellationToken.None);
+        var updated = await ctx.ProfileRepository.GetByIdAsync(profile.Id, CancellationToken.None);
+        Assert.Equal("Billing Malam", updated!.Name);
+        Assert.Equal(["invoices"], updated.SelectedTables);
+        Assert.False(updated.IsEnabled);
+
+        await ctx.ProfileRepository.UpdateLastRunAsync(profile.Id, new DateTime(2026, 12, 29, 12, 0, 0, DateTimeKind.Utc), CancellationToken.None);
+        var withRun = await ctx.ProfileRepository.GetByIdAsync(profile.Id, CancellationToken.None);
+        Assert.Equal(new DateTime(2026, 12, 29, 12, 0, 0, DateTimeKind.Utc), withRun!.LastRunAtUtc);
+    }
+
+    [Fact]
+    public async Task ProfileName_IsUniqueCaseInsensitive_IgnoringOwnId()
+    {
+        await using var ctx = await TestContext.CreateAsync();
+        var first = await ctx.AddProfileAsync(ctx.NewProfile("Billing"));
+
+        Assert.True(await ctx.ProfileRepository.ExistsNameAsync("billing", null, CancellationToken.None));
+        Assert.True(await ctx.ProfileRepository.ExistsNameAsync("BILLING", Guid.NewGuid(), CancellationToken.None));
+        Assert.False(await ctx.ProfileRepository.ExistsNameAsync("BILLING", first.Id, CancellationToken.None));
+
+        await Assert.ThrowsAsync<SqliteException>(() =>
+            ctx.ProfileRepository.AddAsync(ctx.NewProfile("BILLING"), CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task RunRepository_OrdersPagesAndFindsLatest()
+    {
+        await using var ctx = await TestContext.CreateAsync();
+        var profile = await ctx.AddProfileAsync(ctx.NewProfile());
+        var other = await ctx.AddProfileAsync(ctx.NewProfile("Lainnya"));
+
+        for (var i = 0; i < 5; i++)
+        {
+            var run = new BackupRun
+            {
+                Id = Guid.NewGuid(),
+                ProfileId = profile.Id,
+                TriggerType = i % 2 == 0 ? TriggerType.Manual : TriggerType.Scheduled,
+                Status = RunStatus.Succeeded,
+                CreatedAtUtc = new DateTime(2026, 12, 29, 10, i, 0, DateTimeKind.Utc),
+                StartedAtUtc = new DateTime(2026, 12, 29, 10, i, 0, DateTimeKind.Utc),
+                FinishedAtUtc = new DateTime(2026, 12, 29, 10, i, 5, DateTimeKind.Utc),
+                DurationMs = 5000,
+                OutputPath = $"/out/file{i}.sql",
+                OutputBytes = 100 * (i + 1),
+                TablesSnapshotJson = "[\"users\"]"
+            };
+            await ctx.RunRepository.AddAsync(run, CancellationToken.None);
+            await Task.Delay(2);
+        }
+
+        var latestOther = new BackupRun
+        {
+            Id = Guid.NewGuid(),
+            ProfileId = other.Id,
+            TriggerType = TriggerType.Manual,
+            Status = RunStatus.Failed,
+            CreatedAtUtc = new DateTime(2026, 12, 29, 11, 0, 0, DateTimeKind.Utc),
+            ErrorCode = ErrorCodes.DumpFailed,
+            SafeErrorMessage = "Gagal"
+        };
+        await ctx.RunRepository.AddAsync(latestOther, CancellationToken.None);
+
+        var page1 = await ctx.RunRepository.GetRunsAsync(profile.Id, 0, 2, CancellationToken.None);
+        Assert.Equal(2, page1.Count);
+        Assert.Equal(100 * 5, page1[0].OutputBytes);
+        Assert.Equal(100 * 4, page1[1].OutputBytes);
+
+        var page2 = await ctx.RunRepository.GetRunsAsync(profile.Id, 2, 2, CancellationToken.None);
+        Assert.Equal(2, page2.Count);
+        Assert.Equal(100 * 3, page2[0].OutputBytes);
+
+        Assert.Equal(5, await ctx.RunRepository.CountAsync(profile.Id, CancellationToken.None));
+
+        var latest = await ctx.RunRepository.GetLatestAsync(profile.Id, CancellationToken.None);
+        Assert.Equal(100 * 5, latest!.OutputBytes);
+
+        var latestMap = await ctx.RunRepository.GetLatestForProfilesAsync([profile.Id, other.Id], CancellationToken.None);
+        Assert.Equal(2, latestMap.Count);
+        Assert.Equal(RunStatus.Failed, latestMap[other.Id].Status);
+        Assert.Equal(100 * 5, latestMap[profile.Id].OutputBytes);
+    }
+
+    [Fact]
+    public async Task ActiveRun_IsUniquePerProfile_AndCascadeDeleteRemovesHistory()
+    {
+        await using var ctx = await TestContext.CreateAsync();
+        var profile = await ctx.AddProfileAsync(ctx.NewProfile());
+        var active = new BackupRun
+        {
+            Id = Guid.NewGuid(),
+            ProfileId = profile.Id,
+            TriggerType = TriggerType.Manual,
+            Status = RunStatus.Running,
+            CreatedAtUtc = DateTime.UtcNow,
+            StartedAtUtc = DateTime.UtcNow
+        };
+        await ctx.RunRepository.AddAsync(active, CancellationToken.None);
+
+        var duplicate = new BackupRun
+        {
+            Id = Guid.NewGuid(),
+            ProfileId = profile.Id,
+            TriggerType = TriggerType.Scheduled,
+            Status = RunStatus.Queued,
+            CreatedAtUtc = DateTime.UtcNow
+        };
+        await Assert.ThrowsAsync<SqliteException>(() => ctx.RunRepository.AddAsync(duplicate, CancellationToken.None));
+
+        var activeRuns = await ctx.RunRepository.GetActiveRunsAsync(CancellationToken.None);
+        Assert.Single(activeRuns);
+        Assert.Equal(active.Id, activeRuns[0].Id);
+
+        await ctx.ProfileRepository.DeleteAsync(profile.Id, CancellationToken.None);
+        Assert.Equal(0, await ctx.RunRepository.CountAsync(profile.Id, CancellationToken.None));
+        Assert.Equal(0, (await ctx.RunRepository.GetActiveRunsAsync(CancellationToken.None)).Count);
+    }
+
+    [Fact]
+    public async Task SettingsRepository_UpsertsValues()
+    {
+        await using var ctx = await TestContext.CreateAsync();
+        await ctx.SettingsRepository.SetAsync("GlobalParallelism", "3", CancellationToken.None);
+        await ctx.SettingsRepository.SetAsync("GlobalParallelism", "4", CancellationToken.None);
+        await ctx.SettingsRepository.SetAsync("DumpToolPath", "/opt/mysqldump", CancellationToken.None);
+
+        var all = await ctx.SettingsRepository.GetAllAsync(CancellationToken.None);
+        Assert.Equal("4", all["GlobalParallelism"]);
+        Assert.Equal("/opt/mysqldump", all["DumpToolPath"]);
+
+        var service = new SettingsService(ctx.SettingsRepository);
+        var settings = await service.GetAsync(CancellationToken.None);
+        Assert.Equal(4, settings.GlobalParallelism);
+        Assert.Equal("/opt/mysqldump", settings.DumpToolPath);
+        Assert.Equal(15, settings.ConnectTimeoutSeconds);
+        Assert.Equal(60, settings.ShutdownTimeoutSeconds);
+        Assert.Equal(24, settings.PartialCleanupHours);
+    }
+}

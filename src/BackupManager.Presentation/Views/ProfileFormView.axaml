@@ -1,0 +1,217 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:BackupManager.Presentation.ViewModels"
+             xmlns:local="using:BackupManager.Presentation"
+             x:Class="BackupManager.Presentation.Views.ProfileFormView"
+             x:DataType="vm:ProfileFormViewModel">
+  <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+    <StackPanel Margin="24" Spacing="16" MaxWidth="1080" HorizontalAlignment="Stretch">
+      <Grid ColumnDefinitions="*,Auto">
+        <StackPanel Spacing="4">
+          <TextBlock Text="{Binding Title}" Classes="h1" />
+          <TextBlock Text="{Binding Subtitle}" Classes="subtitle" />
+        </StackPanel>
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <Button Content="Batal" Command="{Binding CancelCommand}" />
+          <Button Content="Simpan Profil" Command="{Binding SaveCommand}" Classes="primary" />
+        </StackPanel>
+      </Grid>
+
+      <Border Classes="banner error" IsVisible="{Binding HasError}">
+        <Grid ColumnDefinitions="*,Auto">
+          <TextBlock Text="{Binding ErrorMessage}" TextWrapping="Wrap" Foreground="#991B1B" />
+          <Button Grid.Column="1" Content="Tutup" Command="{Binding DismissErrorCommand}" Classes="link" VerticalAlignment="Top" />
+        </Grid>
+      </Border>
+
+      <Border Classes="banner success" IsVisible="{Binding ConnectionIsSuccess}">
+        <TextBlock Text="{Binding ConnectionMessage}" TextWrapping="Wrap" Foreground="#166534" />
+      </Border>
+      <Border Classes="banner error" IsVisible="{Binding ConnectionIsError}">
+        <TextBlock Text="{Binding ConnectionMessage}" TextWrapping="Wrap" Foreground="#991B1B" />
+      </Border>
+
+      <Border Classes="card">
+        <StackPanel Spacing="14">
+          <TextBlock Text="Koneksi Database" FontSize="16" FontWeight="SemiBold" />
+
+          <StackPanel Spacing="4">
+            <TextBlock Text="Nama Profil *" Classes="label" />
+            <TextBox Text="{Binding Name}" PlaceholderText="Contoh: Billing Harian" />
+          </StackPanel>
+
+          <Grid ColumnDefinitions="*,140,*" ColumnSpacing="12">
+            <StackPanel Spacing="4">
+              <TextBlock Text="Host *" Classes="label" />
+              <TextBox Text="{Binding Host}" PlaceholderText="127.0.0.1 atau db.contoh.id" />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Spacing="4">
+              <TextBlock Text="Port *" Classes="label" />
+              <TextBox Text="{Binding PortText}" PlaceholderText="3306" />
+            </StackPanel>
+            <StackPanel Grid.Column="2" Spacing="4">
+              <TextBlock Text="Database *" Classes="label" />
+              <TextBox Text="{Binding DatabaseName}" PlaceholderText="nama_database" />
+            </StackPanel>
+          </Grid>
+
+          <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+            <StackPanel Spacing="4">
+              <TextBlock Text="Username *" Classes="label" />
+              <TextBox Text="{Binding Username}" PlaceholderText="backup_user" />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Spacing="4">
+              <TextBlock Text="Password *" Classes="label" />
+              <TextBox Text="{Binding Password}" PasswordChar="●" PlaceholderText="Password" />
+            </StackPanel>
+          </Grid>
+          <TextBlock Text="{Binding PasswordHint}" Classes="hint" />
+
+          <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+            <StackPanel Spacing="4">
+              <TextBlock Text="Mode TLS" Classes="label" />
+              <ComboBox ItemsSource="{Binding TlsOptions}" SelectedItem="{Binding SelectedTlsOption, Mode=TwoWay}" HorizontalAlignment="Stretch">
+                <ComboBox.ItemTemplate>
+                  <DataTemplate x:DataType="local:ChoiceOption">
+                    <TextBlock Text="{Binding Label}" />
+                  </DataTemplate>
+                </ComboBox.ItemTemplate>
+              </ComboBox>
+            </StackPanel>
+            <StackPanel Grid.Column="1" Spacing="4">
+              <TextBlock Text="CA Certificate (opsional)" Classes="label" />
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                <TextBox Text="{Binding TlsCaPath}" PlaceholderText="/path/ke/ca.pem" />
+                <Button Grid.Column="1" Content="Pilih..." Command="{Binding BrowseCaCommand}" />
+              </Grid>
+            </StackPanel>
+          </Grid>
+          <TextBlock Text="Default TLS adalah Wajib (Required). Sertakan CA certificate bila server memakai sertifikat khusus; DBackup tidak menonaktifkan validasi sertifikat secara otomatis." Classes="hint" TextWrapping="Wrap" />
+
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Button Content="Tes Koneksi" Command="{Binding TestConnectionCommand}" Classes="primary" />
+            <Button Content="Muat Daftar Tabel" Command="{Binding LoadTablesCommand}" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+
+      <Border Classes="card">
+        <StackPanel Spacing="12">
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Spacing="2">
+              <TextBlock Text="Tabel yang Dipilih" FontSize="16" FontWeight="SemiBold" />
+              <TextBlock Text="{Binding SelectedTablesText}" Classes="subtitle" />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+              <Button Content="Pilih Semua" Command="{Binding SelectAllTablesCommand}" />
+              <Button Content="Kosongkan" Command="{Binding ClearTablesCommand}" />
+              <Button Content="Hapus yang Tidak Tersedia" Command="{Binding RemoveUnavailableTablesCommand}" />
+            </StackPanel>
+          </Grid>
+
+          <TextBlock Text="{Binding TablesEmptyText}" Classes="subtitle" IsVisible="{Binding HasNoTables}" TextWrapping="Wrap" />
+          <Border BorderBrush="#E5E7EB" BorderThickness="1" CornerRadius="6" Padding="8" IsVisible="{Binding !HasNoTables}">
+            <ScrollViewer MaxHeight="220" VerticalScrollBarVisibility="Auto">
+              <ItemsControl ItemsSource="{Binding Tables}">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate>
+                    <WrapPanel />
+                  </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:TableItemViewModel">
+                    <StackPanel Orientation="Horizontal" Spacing="4" Width="250" Margin="4">
+                      <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}" Content="{Binding Name}" />
+                      <TextBlock Text="(tidak tersedia)" Foreground="#DC2626" FontSize="11" VerticalAlignment="Center" IsVisible="{Binding IsUnavailable}" />
+                    </StackPanel>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </ScrollViewer>
+          </Border>
+          <TextBlock Text="Catatan: --single-transaction memberi snapshot konsisten untuk tabel transaksional (InnoDB). Tabel non-transaksional (mis. MyISAM) dapat berubah selama proses dump berlangsung." Classes="hint" TextWrapping="Wrap" />
+        </StackPanel>
+      </Border>
+
+      <Border Classes="card">
+        <StackPanel Spacing="14">
+          <TextBlock Text="Output" FontSize="16" FontWeight="SemiBold" />
+          <StackPanel Spacing="4">
+            <TextBlock Text="Direktori Output *" Classes="label" />
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+              <TextBox Text="{Binding OutputDirectory}" PlaceholderText="/path/ke/folder/backup" />
+              <Button Grid.Column="1" Content="Pilih Folder..." Command="{Binding BrowseOutputCommand}" />
+            </Grid>
+          </StackPanel>
+          <StackPanel Spacing="4">
+            <TextBlock Text="Pola Nama File *" Classes="label" />
+            <TextBox Text="{Binding FileNamePattern}" PlaceholderText="{}{profile}_{timestamp}_{id}.sql" />
+          </StackPanel>
+          <TextBlock Text="Token: {profile}, {database}, {timestamp} (UTC, contoh 20261229T103000Z), {id} (4 karakter ID run). Nama file wajib berakhiran .sql dan tidak menimpa file yang sudah ada." Classes="hint" TextWrapping="Wrap" />
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <TextBlock Text="Contoh nama file:" Classes="hint" />
+            <TextBlock Text="{Binding FileNamePreview}" FontSize="12" Foreground="#111827" />
+          </StackPanel>
+          <TextBlock Text="File backup berisi data sensitif dan tidak dienkripsi pada MVP ini. Batasi izin folder output sesuai pengguna OS." Classes="hint" TextWrapping="Wrap" />
+        </StackPanel>
+      </Border>
+
+      <Border Classes="card">
+        <StackPanel Spacing="12">
+          <TextBlock Text="Jadwal" FontSize="16" FontWeight="SemiBold" />
+          <CheckBox Content="Aktifkan jadwal backup" IsChecked="{Binding ScheduleEnabled, Mode=TwoWay}" />
+          <Grid ColumnDefinitions="*,*,2*" ColumnSpacing="12">
+            <StackPanel Spacing="4">
+              <TextBlock Text="Frekuensi" Classes="label" />
+              <ComboBox ItemsSource="{Binding ScheduleKindOptions}" SelectedItem="{Binding SelectedScheduleKindOption, Mode=TwoWay}" HorizontalAlignment="Stretch">
+                <ComboBox.ItemTemplate>
+                  <DataTemplate x:DataType="local:ChoiceOption">
+                    <TextBlock Text="{Binding Label}" />
+                  </DataTemplate>
+                </ComboBox.ItemTemplate>
+              </ComboBox>
+            </StackPanel>
+            <StackPanel Grid.Column="1" Spacing="4">
+              <TextBlock Text="Waktu lokal (HH:mm)" Classes="label" />
+              <TextBox Text="{Binding ScheduleTimeText}" PlaceholderText="02:00" />
+            </StackPanel>
+            <StackPanel Grid.Column="2" Spacing="4">
+              <TextBlock Text="Zona waktu" Classes="label" />
+              <ComboBox ItemsSource="{Binding TimeZoneOptions}" SelectedItem="{Binding SelectedTimeZoneOption, Mode=TwoWay}" HorizontalAlignment="Stretch">
+                <ComboBox.ItemTemplate>
+                  <DataTemplate x:DataType="local:ChoiceOption">
+                    <TextBlock Text="{Binding Label}" />
+                  </DataTemplate>
+                </ComboBox.ItemTemplate>
+              </ComboBox>
+            </StackPanel>
+          </Grid>
+          <WrapPanel IsVisible="{Binding IsWeekly}">
+            <CheckBox Content="Senin" IsChecked="{Binding Monday, Mode=TwoWay}" Margin="0,0,12,0" />
+            <CheckBox Content="Selasa" IsChecked="{Binding Tuesday, Mode=TwoWay}" Margin="0,0,12,0" />
+            <CheckBox Content="Rabu" IsChecked="{Binding Wednesday, Mode=TwoWay}" Margin="0,0,12,0" />
+            <CheckBox Content="Kamis" IsChecked="{Binding Thursday, Mode=TwoWay}" Margin="0,0,12,0" />
+            <CheckBox Content="Jumat" IsChecked="{Binding Friday, Mode=TwoWay}" Margin="0,0,12,0" />
+            <CheckBox Content="Sabtu" IsChecked="{Binding Saturday, Mode=TwoWay}" Margin="0,0,12,0" />
+            <CheckBox Content="Minggu" IsChecked="{Binding Sunday, Mode=TwoWay}" Margin="0,0,12,0" />
+          </WrapPanel>
+          <TextBlock Text="{Binding SchedulePreview}" FontSize="12" Foreground="#2563EB" TextWrapping="Wrap" />
+          <TextBlock Text="Jadwal hanya aktif selama aplikasi berjalan. Eksekusi yang terlewat saat aplikasi ditutup atau perangkat mati akan dilewati dan backup berjalan pada jadwal berikutnya." Classes="hint" TextWrapping="Wrap" />
+        </StackPanel>
+      </Border>
+
+      <Border Classes="card">
+        <StackPanel Spacing="8">
+          <TextBlock Text="Status Profil" FontSize="16" FontWeight="SemiBold" />
+          <CheckBox Content="Profil aktif — izinkan backup manual dan terjadwal" IsChecked="{Binding IsEnabled, Mode=TwoWay}" />
+          <TextBlock Text="Profil nonaktif tetap tersimpan, tetapi backup manual ditolak dan jadwal tidak didaftarkan. Minimal satu tabel harus dipilih untuk mengaktifkan profil atau jadwal." Classes="hint" TextWrapping="Wrap" />
+        </StackPanel>
+      </Border>
+
+      <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+        <Button Content="Batal" Command="{Binding CancelCommand}" />
+        <Button Content="Simpan Profil" Command="{Binding SaveCommand}" Classes="primary" />
+      </StackPanel>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

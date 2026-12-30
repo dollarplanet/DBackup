@@ -1,0 +1,86 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:BackupManager.Presentation.ViewModels"
+             x:Class="BackupManager.Presentation.Views.HistoryView"
+             x:DataType="vm:HistoryViewModel">
+  <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+    <StackPanel Margin="24" Spacing="16">
+      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+        <Button Content="← Kembali" Command="{Binding BackCommand}" VerticalAlignment="Center" />
+        <StackPanel Grid.Column="1" Spacing="2">
+          <TextBlock Text="{Binding ProfileName}" Classes="h1" />
+          <TextBlock Text="{Binding Subtitle}" Classes="subtitle" />
+        </StackPanel>
+        <Button Grid.Column="2" Content="Muat Ulang" Command="{Binding RefreshCommand}" VerticalAlignment="Center" />
+      </Grid>
+
+      <Border Classes="banner error" IsVisible="{Binding HasError}">
+        <Grid ColumnDefinitions="*,Auto">
+          <TextBlock Text="{Binding ErrorMessage}" TextWrapping="Wrap" Foreground="#991B1B" />
+          <Button Grid.Column="1" Content="Tutup" Command="{Binding DismissErrorCommand}" Classes="link" VerticalAlignment="Top" />
+        </Grid>
+      </Border>
+
+      <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsLoading}" Height="4" />
+
+      <Border Classes="card" IsVisible="{Binding IsEmpty}">
+        <StackPanel Spacing="8" HorizontalAlignment="Center" Margin="0,24">
+          <TextBlock Text="Belum ada riwayat backup" FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Center" />
+          <TextBlock Text="Jalankan backup manual atau tunggu jadwal berikutnya untuk melihat riwayat di sini." Classes="subtitle" HorizontalAlignment="Center" />
+        </StackPanel>
+      </Border>
+
+      <Border Classes="card" Padding="12,8" IsVisible="{Binding !IsEmpty}">
+        <Grid ColumnDefinitions="130,80,90,80,80,70,*,Auto" ColumnSpacing="8">
+          <TextBlock Text="Waktu" FontSize="12" FontWeight="SemiBold" Foreground="#374151" />
+          <TextBlock Grid.Column="1" Text="Trigger" FontSize="12" FontWeight="SemiBold" Foreground="#374151" />
+          <TextBlock Grid.Column="2" Text="Status" FontSize="12" FontWeight="SemiBold" Foreground="#374151" />
+          <TextBlock Grid.Column="3" Text="Durasi" FontSize="12" FontWeight="SemiBold" Foreground="#374151" />
+          <TextBlock Grid.Column="4" Text="Ukuran" FontSize="12" FontWeight="SemiBold" Foreground="#374151" />
+          <TextBlock Grid.Column="5" Text="Tabel" FontSize="12" FontWeight="SemiBold" Foreground="#374151" />
+          <TextBlock Grid.Column="6" Text="Output" FontSize="12" FontWeight="SemiBold" Foreground="#374151" />
+          <TextBlock Grid.Column="7" Text="Aksi" FontSize="12" FontWeight="SemiBold" Foreground="#374151" />
+        </Grid>
+      </Border>
+
+      <ItemsControl ItemsSource="{Binding Runs}">
+        <ItemsControl.ItemsPanel>
+          <ItemsPanelTemplate>
+            <StackPanel Spacing="8" />
+          </ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:RunRowViewModel">
+            <Border Classes="card" Padding="12">
+              <StackPanel Spacing="8">
+                <Grid ColumnDefinitions="130,80,90,80,80,70,*,Auto" ColumnSpacing="8">
+                  <TextBlock Text="{Binding StartedText}" FontSize="12" VerticalAlignment="Center" Foreground="#111827" />
+                  <TextBlock Grid.Column="1" Text="{Binding TriggerText}" FontSize="12" VerticalAlignment="Center" Foreground="#374151" />
+                  <Border Grid.Column="2" Background="{Binding StatusBackground}" CornerRadius="10" Padding="8,2" HorizontalAlignment="Left" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding StatusText}" Foreground="White" FontSize="11" FontWeight="SemiBold" />
+                  </Border>
+                  <TextBlock Grid.Column="3" Text="{Binding DurationText}" FontSize="12" VerticalAlignment="Center" Foreground="#374151" />
+                  <TextBlock Grid.Column="4" Text="{Binding SizeText}" FontSize="12" VerticalAlignment="Center" Foreground="#374151" />
+                  <TextBlock Grid.Column="5" Text="{Binding TableCountText}" ToolTip.Tip="{Binding TableNamesText}" FontSize="12" VerticalAlignment="Center" Foreground="#374151" />
+                  <TextBlock Grid.Column="6" Text="{Binding OutputText}" ToolTip.Tip="{Binding OutputText}" TextTrimming="CharacterEllipsis" FontSize="12" VerticalAlignment="Center" Foreground="#374151" />
+                  <StackPanel Grid.Column="7" Orientation="Horizontal" Spacing="6">
+                    <Button Content="Buka Folder" Command="{Binding OpenFolderCommand}" Classes="small" />
+                    <Button Content="Salin Error" Command="{Binding CopyErrorCommand}" Classes="small" IsVisible="{Binding HasError}" />
+                  </StackPanel>
+                </Grid>
+                <Border Background="#FEF2F2" CornerRadius="6" Padding="8" IsVisible="{Binding HasError}">
+                  <TextBlock Text="{Binding ErrorText}" Foreground="#991B1B" FontSize="12" TextWrapping="Wrap" />
+                </Border>
+              </StackPanel>
+            </Border>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+
+      <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+        <TextBlock Text="{Binding SummaryText}" Classes="subtitle" VerticalAlignment="Center" />
+        <Button Content="Muat Lebih Banyak" Command="{Binding LoadMoreCommand}" IsVisible="{Binding HasMore}" />
+      </StackPanel>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>
