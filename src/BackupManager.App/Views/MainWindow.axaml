@@ -4,6 +4,7 @@
         x:Class="BackupManager.App.Views.MainWindow"
         x:DataType="vm:MainViewModel"
         Title="DBackup — Backup MySQL Desktop"
+        Icon="/Assets/icon.png"
         Width="1220"
         Height="800"
         MinWidth="1020"

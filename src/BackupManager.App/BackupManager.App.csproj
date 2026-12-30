@@ -3,6 +3,7 @@
     <OutputType>WinExe</OutputType>
     <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\icon.ico</ApplicationIcon>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
     <AssemblyName>DBackup</AssemblyName>
     <RootNamespace>BackupManager.App</RootNamespace>
@@ -13,6 +14,9 @@
     <ProjectReference Include="..\BackupManager.Domain\BackupManager.Domain.csproj" />
     <ProjectReference Include="..\BackupManager.Infrastructure\BackupManager.Infrastructure.csproj" />
     <ProjectReference Include="..\BackupManager.Presentation\BackupManager.Presentation.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <AvaloniaResource Include="Assets\**" />
   </ItemGroup>
   <ItemGroup>
     <Content Include="..\..\tools\linux-x64\**\*" Link="tools\linux-x64\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
