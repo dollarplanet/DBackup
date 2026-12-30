@@ -16,6 +16,7 @@ public static class ErrorCodes
     public const string DatabaseUnreachable = "DATABASE_UNREACHABLE";
     public const string DumpFailed = "DUMP_FAILED";
     public const string DumpEmptyOutput = "DUMP_EMPTY_OUTPUT";
+    public const string CompressionFailed = "COMPRESSION_FAILED";
     public const string OutputExists = "OUTPUT_EXISTS";
     public const string Cancelled = "CANCELLED";
     public const string AppInterrupted = "APP_INTERRUPTED";

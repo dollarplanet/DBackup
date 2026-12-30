@@ -14,6 +14,7 @@ Target platform: **Linux x64** dan **Windows x64**.
 - Backup manual dengan progress (fase, ukuran file, durasi) dan pembatalan eksplisit.
 - Satu backup aktif per profil (in-memory lock + unique partial index SQLite) dan batas paralel global (default 2, dapat diubah 1–10).
 - Output satu file `.sql` per eksekusi, ditulis ke `.sql.dbup.partial` lalu di-rename atomik; nama file unik dan tidak menimpa file yang ada.
+- Opsi kompresi gzip per profil: bila aktif, file dump dikompres menjadi `.sql.gz` pada fase finalisasi sebelum di-rename atomik.
 - Riwayat per profil dengan paging 100 record, buka folder output, dan salin pesan error aman.
 - Jadwal harian/mingguan dengan zona waktu IANA, misfire policy *skip* (DoNothing), next run ditampilkan; jadwal dibangun ulang dari profil saat startup.
 - Pemulihan startup: run `Queued`/`Running` dari sesi lama ditandai `Failed / APP_INTERRUPTED`, file partial milik aplikasi dibersihkan.
@@ -28,7 +29,7 @@ Target platform: **Linux x64** dan **Windows x64**.
 - Tidak ada fitur restore, backup incremental, cloud upload, enkripsi file, atau retensi otomatis.
 - Scheduler hanya berjalan selama aplikasi terbuka; eksekusi terlewat saat aplikasi/perangkat mati dilewati.
 - `--single-transaction` memberi snapshot konsisten untuk tabel transaksional (InnoDB). Tabel non-transaksional (mis. MyISAM) dapat berubah selama dump.
-- File dump SQL tidak dienkripsi; batasi izin folder output (DBackup membuat direktori baru dengan mode `0700` dan file final `0600` di POSIX).
+- File dump SQL tidak dienkripsi, termasuk saat opsi kompresi gzip aktif; batasi izin folder output (DBackup membuat direktori baru dengan mode `0700` dan file final `0600` di POSIX). File `.sql.gz` perlu didekompresi dengan `gunzip` sebelum restore.
 - Menghapus profil menghapus riwayat backup-nya (`ON DELETE CASCADE`).
 - MVP hanya mendukung dump base table (structur + data) dan trigger yang otomatis disertakan `mysqldump`; view/routine/event/user/grant tidak termasuk.
 

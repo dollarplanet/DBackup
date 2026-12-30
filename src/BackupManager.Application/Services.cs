@@ -504,6 +504,7 @@ public sealed class RecoveryService
             if (!string.IsNullOrWhiteSpace(run.PartialPath))
             {
                 TryDelete(run.PartialPath);
+                TryDelete(run.PartialPath + ".gz");
             }
 
             run.PartialPath = null;
@@ -523,7 +524,7 @@ public sealed class RecoveryService
 
             try
             {
-                foreach (var file in Directory.EnumerateFiles(directory, "*.dbup.partial", SearchOption.TopDirectoryOnly))
+                foreach (var file in Directory.EnumerateFiles(directory, "*.dbup.partial*", SearchOption.TopDirectoryOnly))
                 {
                     try
                     {

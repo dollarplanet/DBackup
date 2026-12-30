@@ -149,11 +149,13 @@
             <TextBox Text="{Binding FileNamePattern}" PlaceholderText="{}{profile}_{timestamp}_{id}.sql" />
           </StackPanel>
           <TextBlock Text="Token: {profile}, {database}, {timestamp} (UTC, contoh 20261229T103000Z), {id} (4 karakter ID run). Nama file wajib berakhiran .sql dan tidak menimpa file yang sudah ada." Classes="hint" TextWrapping="Wrap" />
+          <CheckBox Content="Kompres file backup dengan gzip (.sql.gz)" IsChecked="{Binding CompressOutput, Mode=TwoWay}" />
+          <TextBlock Text="Bila aktif, hasil dump dikompres menjadi .sql.gz pada tahap finalisasi. Pola nama file tetap berakhiran .sql; ekstensi .gz ditambahkan otomatis. Gunakan gunzip sebelum restore." Classes="hint" TextWrapping="Wrap" />
           <StackPanel Orientation="Horizontal" Spacing="6">
             <TextBlock Text="Contoh nama file:" Classes="hint" />
             <TextBlock Text="{Binding FileNamePreview}" FontSize="12" Foreground="#111827" />
           </StackPanel>
-          <TextBlock Text="File backup berisi data sensitif dan tidak dienkripsi pada MVP ini. Batasi izin folder output sesuai pengguna OS." Classes="hint" TextWrapping="Wrap" />
+          <TextBlock Text="File backup berisi data sensitif dan tidak dienkripsi pada MVP ini, termasuk saat dikompres. Batasi izin folder output sesuai pengguna OS." Classes="hint" TextWrapping="Wrap" />
         </StackPanel>
       </Border>
 

@@ -104,6 +104,9 @@ public static class SqliteDatabaseInitializer
             """),
         (2, """
             ALTER TABLE BackupProfile ADD COLUMN HasPassword INTEGER NOT NULL DEFAULT 1;
+            """),
+        (3, """
+            ALTER TABLE BackupProfile ADD COLUMN CompressOutput INTEGER NOT NULL DEFAULT 0;
             """)
     ];
 
@@ -213,11 +216,11 @@ public sealed class SqliteProfileRepository : IProfileRepository
         command.CommandText = """
             INSERT INTO BackupProfile (
                 Id, Name, Host, Port, DatabaseName, Username, SecretRef, HasPassword, TlsMode, TlsCaPath,
-                SelectedTablesJson, OutputDirectory, FileNamePattern, ScheduleEnabled, ScheduleKind,
+                SelectedTablesJson, OutputDirectory, FileNamePattern, CompressOutput, ScheduleEnabled, ScheduleKind,
                 ScheduleTime, ScheduleDays, TimeZoneId, IsEnabled, CreatedAtUtc, UpdatedAtUtc, LastRunAtUtc)
             VALUES (
                 @id, @name, @host, @port, @database, @username, @secretRef, @hasPassword, @tlsMode, @tlsCaPath,
-                @tables, @outputDir, @pattern, @scheduleEnabled, @scheduleKind,
+                @tables, @outputDir, @pattern, @compressOutput, @scheduleEnabled, @scheduleKind,
                 @scheduleTime, @scheduleDays, @timeZone, @isEnabled, @createdAt, @updatedAt, @lastRunAt);
             """;
         Bind(command, profile);
@@ -233,7 +236,7 @@ public sealed class SqliteProfileRepository : IProfileRepository
                 Name = @name, Host = @host, Port = @port, DatabaseName = @database, Username = @username,
                 SecretRef = @secretRef, HasPassword = @hasPassword, TlsMode = @tlsMode, TlsCaPath = @tlsCaPath,
                 SelectedTablesJson = @tables, OutputDirectory = @outputDir, FileNamePattern = @pattern,
-                ScheduleEnabled = @scheduleEnabled, ScheduleKind = @scheduleKind,
+                CompressOutput = @compressOutput, ScheduleEnabled = @scheduleEnabled, ScheduleKind = @scheduleKind,
                 ScheduleTime = @scheduleTime, ScheduleDays = @scheduleDays, TimeZoneId = @timeZone,
                 IsEnabled = @isEnabled, CreatedAtUtc = @createdAt, UpdatedAtUtc = @updatedAt, LastRunAtUtc = @lastRunAt
             WHERE Id = @id;
@@ -292,6 +295,7 @@ public sealed class SqliteProfileRepository : IProfileRepository
         command.AddParameter("@tables", JsonSerializer.Serialize(profile.SelectedTables));
         command.AddParameter("@outputDir", profile.OutputDirectory);
         command.AddParameter("@pattern", profile.FileNamePattern);
+        command.AddParameter("@compressOutput", profile.CompressOutput ? 1 : 0);
         command.AddParameter("@scheduleEnabled", profile.ScheduleEnabled ? 1 : 0);
         command.AddParameter("@scheduleKind", profile.ScheduleKind.ToString());
         command.AddParameter("@scheduleTime", profile.ScheduleTime?.ToString("HH:mm", CultureInfo.InvariantCulture));
@@ -320,6 +324,7 @@ public sealed class SqliteProfileRepository : IProfileRepository
             SelectedTables = JsonSerializer.Deserialize<List<string>>(reader.GetString(reader.GetOrdinal("SelectedTablesJson"))) ?? new List<string>(),
             OutputDirectory = reader.GetString(reader.GetOrdinal("OutputDirectory")),
             FileNamePattern = reader.GetString(reader.GetOrdinal("FileNamePattern")),
+            CompressOutput = reader.GetInt64(reader.GetOrdinal("CompressOutput")) == 1,
             ScheduleEnabled = reader.GetInt64(reader.GetOrdinal("ScheduleEnabled")) == 1,
             ScheduleKind = Enum.TryParse<ScheduleKind>(reader.GetString(reader.GetOrdinal("ScheduleKind")), out var kind) ? kind : ScheduleKind.Daily,
             TimeZoneId = reader.GetString(reader.GetOrdinal("TimeZoneId")),

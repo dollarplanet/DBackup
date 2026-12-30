@@ -65,6 +65,9 @@ public partial class ProfileRowViewModel : ObservableObject
     private string _enabledBadgeText = "Nonaktif";
 
     [ObservableProperty]
+    private string _compressionText = "Off";
+
+    [ObservableProperty]
     private bool _isDeleteConfirmVisible;
 
     public ProfileRowViewModel(
@@ -86,6 +89,7 @@ public partial class ProfileRowViewModel : ObservableObject
         NextRunText = UiFormat.DescribeNextRun(nextRun, profile);
         EnabledText = profile.IsEnabled ? "Aktif" : "Nonaktif";
         EnabledBadgeText = EnabledText;
+        CompressionText = profile.CompressOutput ? "On (gzip)" : "Off";
         IsEnabled = profile.IsEnabled;
         _backup = backup;
         _cancel = cancel;

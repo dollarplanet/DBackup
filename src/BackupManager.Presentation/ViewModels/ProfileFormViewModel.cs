@@ -90,6 +90,9 @@ public partial class ProfileFormViewModel : ObservableObject
     private string _fileNamePreview = string.Empty;
 
     [ObservableProperty]
+    private bool _compressOutput;
+
+    [ObservableProperty]
     private ChoiceOption? _selectedTlsOption;
 
     [ObservableProperty]
@@ -226,6 +229,7 @@ public partial class ProfileFormViewModel : ObservableObject
             Subtitle = "Lengkapi data koneksi, pilih tabel, lalu atur output dan jadwal.";
             _existingHasPassword = false;
             RemoveStoredPassword = false;
+            CompressOutput = false;
             PasswordHint = "Opsional. Kosongkan jika database tidak memakai password.";
             OnPropertyChanged(nameof(IsRemovePasswordVisible));
             OnPropertyChanged(nameof(IsPasswordInputEnabled));
@@ -261,6 +265,7 @@ public partial class ProfileFormViewModel : ObservableObject
         TlsCaPath = profile.TlsCaPath ?? string.Empty;
         OutputDirectory = profile.OutputDirectory;
         FileNamePattern = profile.FileNamePattern;
+        CompressOutput = profile.CompressOutput;
         ScheduleEnabled = profile.ScheduleEnabled;
         SelectedScheduleKindOption = ScheduleKindOptions.FirstOrDefault(o => o.Value == profile.ScheduleKind.ToString()) ?? ScheduleKindOptions[0];
         ScheduleTimeText = (profile.ScheduleTime ?? new TimeOnly(2, 0)).ToString("HH:mm", CultureInfo.InvariantCulture);
@@ -299,6 +304,7 @@ public partial class ProfileFormViewModel : ObservableObject
     partial void OnNameChanged(string value) => UpdateFileNamePreview();
     partial void OnDatabaseNameChanged(string value) => UpdateFileNamePreview();
     partial void OnFileNamePatternChanged(string value) => UpdateFileNamePreview();
+    partial void OnCompressOutputChanged(bool value) => UpdateFileNamePreview();
     partial void OnSelectedScheduleKindOptionChanged(ChoiceOption? value)
     {
         OnPropertyChanged(nameof(IsWeekly));
@@ -588,6 +594,7 @@ public partial class ProfileFormViewModel : ObservableObject
             SelectedTables = Tables.Where(t => t.IsSelected && !t.IsUnavailable).Select(t => t.Name).ToList(),
             OutputDirectory = OutputDirectory.Trim(),
             FileNamePattern = FileNamePattern.Trim(),
+            CompressOutput = CompressOutput,
             ScheduleEnabled = ScheduleEnabled,
             ScheduleKind = Enum.TryParse<ScheduleKind>(SelectedScheduleKindOption?.Value, out var kind) ? kind : ScheduleKind.Daily,
             ScheduleTime = scheduleTime,
@@ -639,7 +646,8 @@ public partial class ProfileFormViewModel : ObservableObject
         var profileName = string.IsNullOrWhiteSpace(Name) ? "profil" : Name;
         var database = string.IsNullOrWhiteSpace(DatabaseName) ? "database" : DatabaseName;
         var sampleRun = Guid.Parse("a13f0000-0000-0000-0000-000000000000");
-        FileNamePreview = Pattern.Render(pattern, profileName, database, DateTime.UtcNow, sampleRun);
+        var rendered = Pattern.Render(pattern, profileName, database, DateTime.UtcNow, sampleRun);
+        FileNamePreview = Pattern.ApplyCompression(rendered, CompressOutput);
     }
 
     private void UpdateSchedulePreview()

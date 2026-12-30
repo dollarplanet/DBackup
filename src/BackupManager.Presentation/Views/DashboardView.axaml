@@ -63,6 +63,10 @@
                     <TextBlock Text="{Binding NextRunText}" FontSize="12" Foreground="#374151" />
                   </StackPanel>
                   <StackPanel Orientation="Horizontal" Spacing="8">
+                    <TextBlock Text="Kompresi:" FontSize="12" Foreground="#6B7280" />
+                    <TextBlock Text="{Binding CompressionText}" FontSize="12" Foreground="#374151" />
+                  </StackPanel>
+                  <StackPanel Orientation="Horizontal" Spacing="8">
                     <TextBlock Text="Backup terakhir:" FontSize="12" Foreground="#6B7280" />
                     <TextBlock Text="{Binding LastBackupText}" FontSize="12" Foreground="#374151" />
                   </StackPanel>

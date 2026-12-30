@@ -33,6 +33,7 @@ public class SqliteStorageTests
         profile.HasPassword = false;
         profile.TlsMode = TlsMode.Preferred;
         profile.TlsCaPath = "/etc/ssl/ca.pem";
+        profile.CompressOutput = true;
 
         await ctx.ProfileRepository.AddAsync(profile, CancellationToken.None);
         var loaded = await ctx.ProfileRepository.GetByIdAsync(profile.Id, CancellationToken.None);
@@ -45,6 +46,7 @@ public class SqliteStorageTests
         Assert.False(loaded.HasPassword);
         Assert.Equal(TlsMode.Preferred, loaded.TlsMode);
         Assert.Equal("/etc/ssl/ca.pem", loaded.TlsCaPath);
+        Assert.True(loaded.CompressOutput);
         Assert.Equal(["users", "orders"], loaded.SelectedTables);
         Assert.True(loaded.ScheduleEnabled);
         Assert.Equal(ScheduleKind.Weekly, loaded.ScheduleKind);
@@ -56,11 +58,13 @@ public class SqliteStorageTests
         loaded.Name = "Billing Malam";
         loaded.SelectedTables = ["invoices"];
         loaded.IsEnabled = false;
+        loaded.CompressOutput = false;
         await ctx.ProfileRepository.UpdateAsync(loaded, CancellationToken.None);
         var updated = await ctx.ProfileRepository.GetByIdAsync(profile.Id, CancellationToken.None);
         Assert.Equal("Billing Malam", updated!.Name);
         Assert.Equal(["invoices"], updated.SelectedTables);
         Assert.False(updated.IsEnabled);
+        Assert.False(updated.CompressOutput);
 
         await ctx.ProfileRepository.UpdateLastRunAsync(profile.Id, new DateTime(2026, 12, 29, 12, 0, 0, DateTimeKind.Utc), CancellationToken.None);
         var withRun = await ctx.ProfileRepository.GetByIdAsync(profile.Id, CancellationToken.None);
@@ -110,6 +114,7 @@ public class SqliteStorageTests
             var legacy = await repository.GetByIdAsync(Guid.Parse("11111111-1111-1111-1111-111111111111"), CancellationToken.None);
             Assert.NotNull(legacy);
             Assert.True(legacy!.HasPassword);
+            Assert.False(legacy.CompressOutput);
             Assert.Equal("Legacy", legacy.Name);
 
             await using (var connection = factory.Create())

@@ -94,6 +94,9 @@ public static class FileNamePattern
         return result;
     }
 
+    public static string ApplyCompression(string fileName, bool compress)
+        => compress ? fileName + ".gz" : fileName;
+
     public static string Sanitize(string value)
     {
         var invalid = Path.GetInvalidFileNameChars();

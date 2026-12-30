@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.IO.Compression;
 using System.Text.Json;
 using BackupManager.Domain;
 using Microsoft.Extensions.Logging;
@@ -76,6 +77,7 @@ public sealed class BackupCoordinator : IBackupCoordinator, IDisposable
         BackupRun? run = null;
         var slotAcquired = false;
         var partialPath = (string?)null;
+        var compressedTempPath = (string?)null;
 
         try
         {
@@ -155,6 +157,7 @@ public sealed class BackupCoordinator : IBackupCoordinator, IDisposable
 
             var finalPath = ResolveUniqueFinalPath(profile, startedUtc, runId);
             partialPath = finalPath + ".dbup.partial";
+
             run.OutputPath = finalPath;
             run.PartialPath = partialPath;
             await _runs.UpdateAsync(run, CancellationToken.None).ConfigureAwait(false);
@@ -225,21 +228,63 @@ public sealed class BackupCoordinator : IBackupCoordinator, IDisposable
                 finalizedPath = ResolveUniqueFinalPath(profile, startedUtc, runId);
             }
 
-            try
+            if (profile.CompressOutput)
             {
-                File.Move(partialPath, finalizedPath, overwrite: false);
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                _logger.LogError(ex, "Gagal memindahkan file backup sementara ke {FinalPath} untuk run {RunId}", finalizedPath, run.Id);
+                compressedTempPath = partialPath + ".gz";
+                try
+                {
+                    await CompressFileAsync(partialPath, compressedTempPath, token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                    TryDeleteFile(partialPath);
+                    TryDeleteFile(compressedTempPath);
+                    return await FinishAsync(run, active, RunStatus.Cancelled, ErrorCodes.Cancelled, "Backup dibatalkan oleh pengguna.", null, 0)
+                        .ConfigureAwait(false);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    _logger.LogError(ex, "Gagal mengompres file backup untuk run {RunId}", run.Id);
+                    TryDeleteFile(partialPath);
+                    TryDeleteFile(compressedTempPath);
+                    return await FinishAsync(run, active, RunStatus.Failed, ErrorCodes.CompressionFailed,
+                        "File backup selesai ditulis tetapi gagal dikompres. Periksa ruang disk dan izin direktori output.", null, 0)
+                        .ConfigureAwait(false);
+                }
+
                 TryDeleteFile(partialPath);
-                return await FinishAsync(run, active, RunStatus.Failed, ErrorCodes.OutputNotWritable,
-                    "File backup selesai ditulis tetapi gagal dipindahkan ke nama final. Periksa ruang disk dan izin direktori output.", null, 0)
-                    .ConfigureAwait(false);
+                try
+                {
+                    File.Move(compressedTempPath, finalizedPath, overwrite: false);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    _logger.LogError(ex, "Gagal memindahkan file backup terkompresi ke {FinalPath} untuk run {RunId}", finalizedPath, run.Id);
+                    TryDeleteFile(compressedTempPath);
+                    return await FinishAsync(run, active, RunStatus.Failed, ErrorCodes.OutputNotWritable,
+                        "File backup selesai dikompres tetapi gagal dipindahkan ke nama final. Periksa ruang disk dan izin direktori output.", null, 0)
+                        .ConfigureAwait(false);
+                }
+            }
+            else
+            {
+                try
+                {
+                    File.Move(partialPath, finalizedPath, overwrite: false);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    _logger.LogError(ex, "Gagal memindahkan file backup sementara ke {FinalPath} untuk run {RunId}", finalizedPath, run.Id);
+                    TryDeleteFile(partialPath);
+                    return await FinishAsync(run, active, RunStatus.Failed, ErrorCodes.OutputNotWritable,
+                        "File backup selesai ditulis tetapi gagal dipindahkan ke nama final. Periksa ruang disk dan izin direktori output.", null, 0)
+                        .ConfigureAwait(false);
+                }
             }
 
             RestrictFilePermissions(finalizedPath);
             var bytes = new FileInfo(finalizedPath).Length;
+            Interlocked.Exchange(ref active.BytesWritten, bytes);
             return await FinishAsync(run, active, RunStatus.Succeeded, null, null, finalizedPath, bytes).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (run is null)
@@ -258,6 +303,11 @@ public sealed class BackupCoordinator : IBackupCoordinator, IDisposable
             if (partialPath is not null)
             {
                 TryDeleteFile(partialPath);
+            }
+
+            if (compressedTempPath is not null)
+            {
+                TryDeleteFile(compressedTempPath);
             }
 
             try
@@ -451,20 +501,28 @@ public sealed class BackupCoordinator : IBackupCoordinator, IDisposable
 
     private static string ResolveUniqueFinalPath(BackupProfile profile, DateTime timestampUtc, Guid runId)
     {
+        var rendered = FileNamePattern.Render(profile.FileNamePattern, profile.Name, profile.DatabaseName, timestampUtc, runId);
         var candidate = Path.Combine(profile.OutputDirectory,
-            FileNamePattern.Render(profile.FileNamePattern, profile.Name, profile.DatabaseName, timestampUtc, runId));
+            FileNamePattern.ApplyCompression(rendered, profile.CompressOutput));
 
         if (!File.Exists(candidate))
         {
             return candidate;
         }
 
-        var dir = Path.GetDirectoryName(candidate)!;
-        var name = Path.GetFileNameWithoutExtension(candidate);
-        var ext = Path.GetExtension(candidate);
+        var dir = profile.OutputDirectory;
+        var name = rendered;
+        var ext = string.Empty;
+        if (rendered.EndsWith(".sql", StringComparison.OrdinalIgnoreCase))
+        {
+            name = rendered[..^4];
+            ext = rendered[^4..];
+        }
+
         for (var i = 2; i < 10_000; i++)
         {
-            var next = Path.Combine(dir, $"{name}-{i}{ext}");
+            var next = Path.Combine(dir,
+                FileNamePattern.ApplyCompression($"{name}-{i}{ext}", profile.CompressOutput));
             if (!File.Exists(next))
             {
                 return next;
@@ -472,6 +530,39 @@ public sealed class BackupCoordinator : IBackupCoordinator, IDisposable
         }
 
         throw new BackupOperationException(ErrorCodes.OutputExists, "Tidak dapat membuat nama file unik di direktori output.");
+    }
+
+    private async Task CompressFileAsync(string sourcePath, string destinationPath, CancellationToken ct)
+    {
+        var buffer = new byte[81920];
+        var fileOptions = new FileStreamOptions
+        {
+            Mode = FileMode.CreateNew,
+            Access = FileAccess.Write,
+            Share = FileShare.None,
+            Options = FileOptions.Asynchronous,
+            BufferSize = buffer.Length
+        };
+        if (!OperatingSystem.IsWindows())
+        {
+            fileOptions.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        }
+
+        await using var input = new FileStream(sourcePath, FileMode.Open, FileAccess.Read, FileShare.Read, buffer.Length,
+            FileOptions.Asynchronous | FileOptions.SequentialScan);
+        await using var output = new FileStream(destinationPath, fileOptions);
+        await using (var gzip = new GZipStream(output, CompressionLevel.Optimal, leaveOpen: true))
+        {
+            int read;
+            while ((read = await input.ReadAsync(buffer.AsMemory(0, buffer.Length), ct).ConfigureAwait(false)) > 0)
+            {
+                await gzip.WriteAsync(buffer.AsMemory(0, read), ct).ConfigureAwait(false);
+            }
+
+            await gzip.FlushAsync(ct).ConfigureAwait(false);
+        }
+
+        await output.FlushAsync(ct).ConfigureAwait(false);
     }
 
     private async Task PollPartialSizeAsync(string partialPath, ActiveRun active, CancellationToken ct)

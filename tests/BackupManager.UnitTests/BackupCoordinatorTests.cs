@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using BackupManager.Application;
 using BackupManager.Domain;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -312,6 +313,62 @@ public class BackupCoordinatorTests
         Assert.Equal(Path.Combine(ctx.OutputDir, "Collision-2.sql"), run.OutputPath);
         Assert.Equal("existing", await File.ReadAllTextAsync(existingPath));
         Assert.Equal("-- dump data\n", await File.ReadAllTextAsync(run.OutputPath!));
+    }
+
+    [Fact]
+    public async Task RunAsync_CompressOutput_CreatesGzipWithSameContent()
+    {
+        await using var ctx = await TestContext.CreateAsync();
+        var profile = ctx.NewProfile("Compressed");
+        profile.CompressOutput = true;
+        await ctx.AddProfileAsync(profile);
+        const string content = "-- dump data\nCREATE TABLE users (id INT);\n";
+        ctx.Runner.Handler = (request, _) =>
+        {
+            File.WriteAllText(request.PartialOutputPath, content);
+            return Task.FromResult(new DumpProcessResult(0, false, false, 10));
+        };
+        var coordinator = ctx.CreateCoordinator();
+
+        var run = await coordinator.RunAsync(profile.Id, TriggerType.Manual);
+
+        Assert.Equal(RunStatus.Succeeded, run.Status);
+        Assert.NotNull(run.OutputPath);
+        Assert.EndsWith(".sql.gz", run.OutputPath);
+        Assert.True(File.Exists(run.OutputPath));
+        Assert.Equal(new FileInfo(run.OutputPath!).Length, run.OutputBytes);
+        await using (var file = File.OpenRead(run.OutputPath!))
+        await using (var gzip = new GZipStream(file, CompressionMode.Decompress))
+        using (var reader = new StreamReader(gzip))
+        {
+            Assert.Equal(content, await reader.ReadToEndAsync());
+        }
+
+        Assert.Empty(Directory.GetFiles(ctx.OutputDir, "*.dbup.partial*"));
+        Assert.Single(Directory.GetFiles(ctx.OutputDir));
+    }
+
+    [Fact]
+    public async Task RunAsync_CompressOutput_FinalNameCollision_GeneratesNewGzipName()
+    {
+        await using var ctx = await TestContext.CreateAsync();
+        var profile = ctx.NewProfile("CompressedCollision");
+        profile.FileNamePattern = "{profile}.sql";
+        profile.CompressOutput = true;
+        await ctx.AddProfileAsync(profile);
+        var existingPath = Path.Combine(ctx.OutputDir, "CompressedCollision.sql.gz");
+        await File.WriteAllTextAsync(existingPath, "existing");
+        var coordinator = ctx.CreateCoordinator();
+
+        var run = await coordinator.RunAsync(profile.Id, TriggerType.Manual);
+
+        Assert.Equal(RunStatus.Succeeded, run.Status);
+        Assert.Equal(Path.Combine(ctx.OutputDir, "CompressedCollision-2.sql.gz"), run.OutputPath);
+        Assert.Equal("existing", await File.ReadAllTextAsync(existingPath));
+        await using var file = File.OpenRead(run.OutputPath!);
+        await using var gzip = new GZipStream(file, CompressionMode.Decompress);
+        using var reader = new StreamReader(gzip);
+        Assert.Equal("-- dump data\n", await reader.ReadToEndAsync());
     }
 
     [Fact]

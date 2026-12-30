@@ -15,6 +15,7 @@ public sealed class BackupProfile
     public List<string> SelectedTables { get; set; } = new();
     public string OutputDirectory { get; set; } = string.Empty;
     public string FileNamePattern { get; set; } = global::BackupManager.Domain.FileNamePattern.DefaultPattern;
+    public bool CompressOutput { get; set; }
     public bool ScheduleEnabled { get; set; }
     public ScheduleKind ScheduleKind { get; set; } = ScheduleKind.Daily;
     public TimeOnly? ScheduleTime { get; set; }
@@ -42,6 +43,7 @@ public sealed class BackupProfile
         SelectedTables = new List<string>(SelectedTables),
         OutputDirectory = OutputDirectory,
         FileNamePattern = FileNamePattern,
+        CompressOutput = CompressOutput,
         ScheduleEnabled = ScheduleEnabled,
         ScheduleKind = ScheduleKind,
         ScheduleTime = ScheduleTime,

@@ -44,6 +44,40 @@ public class FileNamePatternTests
         Assert.Equal("a_b_c", FileNamePattern.Sanitize("a/b:c"));
         Assert.Equal("profile", FileNamePattern.Sanitize("   "));
     }
+
+    [Fact]
+    public void ApplyCompression_AddsGzipExtensionOnlyWhenEnabled()
+    {
+        Assert.Equal("backup.sql", FileNamePattern.ApplyCompression("backup.sql", false));
+        Assert.Equal("backup.sql.gz", FileNamePattern.ApplyCompression("backup.sql", true));
+    }
+}
+
+public class ProfileDraftTests
+{
+    [Fact]
+    public void FromProfile_AndToProfile_RoundTripsCompressOutput()
+    {
+        var profile = new BackupProfile
+        {
+            Id = Guid.NewGuid(),
+            Name = "Billing",
+            Host = "db.local",
+            DatabaseName = "billing",
+            Username = "backup",
+            OutputDirectory = Path.Combine(Path.GetTempPath(), "backup"),
+            CompressOutput = true
+        };
+
+        var draft = ProfileDraft.FromProfile(profile);
+        Assert.True(draft.CompressOutput);
+
+        var roundTripped = draft.ToProfile(DateTime.UtcNow, "ref");
+        Assert.True(roundTripped.CompressOutput);
+
+        draft.CompressOutput = false;
+        Assert.False(draft.ToProfile(DateTime.UtcNow, "ref").CompressOutput);
+    }
 }
 
 public class ProfileValidatorTests
