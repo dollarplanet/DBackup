@@ -68,6 +68,9 @@ public partial class ProfileRowViewModel : ObservableObject
     private string _compressionText = "Off";
 
     [ObservableProperty]
+    private string _autoUploadText = "Off";
+
+    [ObservableProperty]
     private bool _isDeleteConfirmVisible;
 
     public ProfileRowViewModel(
@@ -90,6 +93,7 @@ public partial class ProfileRowViewModel : ObservableObject
         EnabledText = profile.IsEnabled ? "Aktif" : "Nonaktif";
         EnabledBadgeText = EnabledText;
         CompressionText = profile.CompressOutput ? "On (gzip)" : "Off";
+        AutoUploadText = profile.AutoUploadEnabled ? "On" : "Off";
         IsEnabled = profile.IsEnabled;
         _backup = backup;
         _cancel = cancel;

@@ -18,6 +18,8 @@ public sealed class SettingsService : IAppSettingsService
     private const string ConnectTimeoutKey = "ConnectTimeoutSeconds";
     private const string ShutdownTimeoutKey = "ShutdownTimeoutSeconds";
     private const string PartialCleanupKey = "PartialCleanupHours";
+    private const string CloudApiBaseUrlKey = "CloudApiBaseUrl";
+    private const string CloudInstanceNameKey = "CloudInstanceName";
 
     private readonly IAppSettingsRepository _repository;
     private readonly SemaphoreSlim _mutex = new(1, 1);
@@ -58,6 +60,16 @@ public sealed class SettingsService : IAppSettingsService
             settings.PartialCleanupHours = Math.Clamp(hours, 1, 24 * 30);
         }
 
+        if (values.TryGetValue(CloudApiBaseUrlKey, out var baseUrl) && !string.IsNullOrWhiteSpace(baseUrl))
+        {
+            settings.CloudApiBaseUrl = baseUrl;
+        }
+
+        if (values.TryGetValue(CloudInstanceNameKey, out var instanceName) && !string.IsNullOrWhiteSpace(instanceName))
+        {
+            settings.CloudInstanceName = CloudUploadSettings.NormalizeCloudInstanceName(instanceName);
+        }
+
         return settings;
     }
 
@@ -78,6 +90,11 @@ public sealed class SettingsService : IAppSettingsService
             await _repository.SetAsync(ConnectTimeoutKey, settings.ConnectTimeoutSeconds.ToString(), ct).ConfigureAwait(false);
             await _repository.SetAsync(ShutdownTimeoutKey, settings.ShutdownTimeoutSeconds.ToString(), ct).ConfigureAwait(false);
             await _repository.SetAsync(PartialCleanupKey, settings.PartialCleanupHours.ToString(), ct).ConfigureAwait(false);
+            await _repository.SetAsync(CloudApiBaseUrlKey, settings.CloudApiBaseUrl?.Trim() ?? string.Empty, ct).ConfigureAwait(false);
+            await _repository.SetAsync(
+                CloudInstanceNameKey,
+                CloudUploadSettings.NormalizeCloudInstanceName(settings.CloudInstanceName),
+                ct).ConfigureAwait(false);
         }
         finally
         {
@@ -110,6 +127,7 @@ public sealed class SettingsService : IAppSettingsService
             errors.Add("Batas pembersihan file sementara harus di antara 1 dan 720 jam.");
         }
 
+        errors.AddRange(CloudUploadSettings.ValidateCloudSettings(settings));
         return errors;
     }
 }
@@ -132,19 +150,22 @@ public sealed class ProfileService
     private readonly IBackupScheduler _scheduler;
     private readonly ILogger<ProfileService> _logger;
     private readonly TimeProvider _time;
+    private readonly IAppSettingsService? _settings;
 
     public ProfileService(
         IProfileRepository profiles,
         ISecretStore secrets,
         IBackupScheduler scheduler,
         ILogger<ProfileService> logger,
-        TimeProvider? timeProvider = null)
+        TimeProvider? timeProvider = null,
+        IAppSettingsService? settings = null)
     {
         _profiles = profiles;
         _secrets = secrets;
         _scheduler = scheduler;
         _logger = logger;
         _time = timeProvider ?? TimeProvider.System;
+        _settings = settings;
     }
 
     public Task<IReadOnlyList<BackupProfile>> GetAllAsync(CancellationToken ct) => _profiles.GetAllAsync(ct);
@@ -193,6 +214,10 @@ public sealed class ProfileService
         profile.UpdatedAtUtc = now;
 
         errors.AddRange(ProfileValidator.Validate(profile, hasNewPassword, hasStoredSecret));
+        if (profile.AutoUploadEnabled)
+        {
+            await ValidateAutoUploadConfigurationAsync(errors, ct).ConfigureAwait(false);
+        }
 
         if (await _profiles.ExistsNameAsync(profile.Name, existing?.Id, ct).ConfigureAwait(false))
         {
@@ -268,6 +293,47 @@ public sealed class ProfileService
         _logger.LogInformation("Profil backup disimpan. ProfileId={ProfileId} ScheduleEnabled={ScheduleEnabled} Enabled={Enabled}",
             profile.Id, profile.ScheduleEnabled, profile.IsEnabled);
         return profile;
+    }
+
+    private async Task ValidateAutoUploadConfigurationAsync(List<string> errors, CancellationToken ct)
+    {
+        if (_settings is null)
+        {
+            errors.Add("Pengaturan upload global tidak dapat dibaca. Buka Pengaturan & Status lalu simpan ulang konfigurasi Web API.");
+            return;
+        }
+
+        var settings = await _settings.GetAsync(ct).ConfigureAwait(false);
+        var cloudErrors = CloudUploadSettings.ValidateCloudSettings(settings);
+        if (string.IsNullOrWhiteSpace(settings.CloudApiBaseUrl))
+        {
+            cloudErrors.Add("URL dasar Web API wajib diisi di Pengaturan & Status sebelum auto upload diaktifkan pada profil.");
+        }
+
+        if (string.IsNullOrWhiteSpace(settings.CloudInstanceName))
+        {
+            cloudErrors.Add("Nama instance DBackup wajib diisi di Pengaturan & Status sebelum auto upload diaktifkan pada profil.");
+        }
+
+        cloudErrors = cloudErrors.Distinct().ToList();
+        errors.AddRange(cloudErrors);
+        if (cloudErrors.Count > 0)
+        {
+            return;
+        }
+
+        try
+        {
+            var apiKey = await _secrets.RetrieveAsync(CloudUploadSettings.ApiKeySecretRef, ct).ConfigureAwait(false);
+            if (string.IsNullOrWhiteSpace(apiKey))
+            {
+                errors.Add("API key upload belum disimpan di Pengaturan & Status.");
+            }
+        }
+        catch (SecretStoreException ex)
+        {
+            errors.Add(ex.SafeMessage);
+        }
     }
 
     public async Task DeleteAsync(Guid id, CancellationToken ct)
@@ -573,6 +639,10 @@ public static class ApplicationServiceCollectionExtensions
         services.AddSingleton<ProfileService>();
         services.AddSingleton<ConnectionService>();
         services.AddSingleton<RecoveryService>();
+        services.AddSingleton<BackupUploadQueue>();
+        services.AddSingleton<IBackupUploadQueue>(sp => sp.GetRequiredService<BackupUploadQueue>());
+        services.AddSingleton<IBackupUploadService>(sp => sp.GetRequiredService<BackupUploadQueue>());
+        services.AddSingleton<BackupUploadProcessor>();
 
         // Pastikan konstruktor konkret dipakai untuk coordinator.
         services.AddSingleton<BackupCoordinator>();

@@ -293,6 +293,7 @@ public sealed class StartupHostedService : IHostedService
     private readonly IBackupScheduler _scheduler;
     private readonly RecoveryService _recovery;
     private readonly IAppSettingsService _settings;
+    private readonly IUploadJobRepository _uploads;
     private readonly ILogger<StartupHostedService> _logger;
 
     public StartupHostedService(
@@ -301,6 +302,7 @@ public sealed class StartupHostedService : IHostedService
         IBackupScheduler scheduler,
         RecoveryService recovery,
         IAppSettingsService settings,
+        IUploadJobRepository uploads,
         ILogger<StartupHostedService> logger)
     {
         _connectionFactory = connectionFactory;
@@ -308,6 +310,7 @@ public sealed class StartupHostedService : IHostedService
         _scheduler = scheduler;
         _recovery = recovery;
         _settings = settings;
+        _uploads = uploads;
         _logger = logger;
     }
 
@@ -316,6 +319,7 @@ public sealed class StartupHostedService : IHostedService
         _logger.LogInformation("DBackup dimulai. Menyiapkan database lokal.");
         await SqliteDatabaseInitializer.InitializeAsync(_connectionFactory, cancellationToken).ConfigureAwait(false);
         await _recovery.RecoverAsync(cancellationToken).ConfigureAwait(false);
+        await _uploads.ResetUploadingAsync(cancellationToken).ConfigureAwait(false);
 
         await _scheduler.StartAsync(cancellationToken).ConfigureAwait(false);
         var profiles = await _profiles.GetAllAsync(cancellationToken).ConfigureAwait(false);

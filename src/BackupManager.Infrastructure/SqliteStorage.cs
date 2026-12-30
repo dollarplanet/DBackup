@@ -107,6 +107,40 @@ public static class SqliteDatabaseInitializer
             """),
         (3, """
             ALTER TABLE BackupProfile ADD COLUMN CompressOutput INTEGER NOT NULL DEFAULT 0;
+            """),
+        (4, """
+            CREATE TABLE BackupUploadJob (
+                RunId TEXT PRIMARY KEY REFERENCES BackupRun(Id) ON DELETE CASCADE,
+                ProfileId TEXT NOT NULL,
+                ProfileName TEXT NOT NULL,
+                FilePath TEXT NOT NULL,
+                BackupCreatedAtUtc TEXT NOT NULL,
+                Status TEXT NOT NULL,
+                AttemptCount INTEGER NOT NULL DEFAULT 0,
+                NextAttemptAtUtc TEXT NULL,
+                StartedAtUtc TEXT NULL,
+                CompletedAtUtc TEXT NULL,
+                LastErrorCode TEXT NULL,
+                SafeErrorMessage TEXT NULL,
+                RemoteFileName TEXT NULL,
+                CreatedAtUtc TEXT NOT NULL,
+                UpdatedAtUtc TEXT NOT NULL
+            );
+
+            CREATE INDEX IX_BackupUploadJob_Status_Next
+                ON BackupUploadJob(Status, NextAttemptAtUtc, CreatedAtUtc);
+            """),
+        (5, """
+            ALTER TABLE BackupProfile ADD COLUMN AutoUploadEnabled INTEGER NOT NULL DEFAULT 0;
+
+            UPDATE BackupProfile
+            SET AutoUploadEnabled = CASE
+                WHEN EXISTS (
+                    SELECT 1 FROM AppSettings
+                    WHERE Key = 'CloudUploadEnabled' AND LOWER(Value) = 'true'
+                ) THEN 1 ELSE 0 END;
+
+            DELETE FROM AppSettings WHERE Key = 'CloudUploadEnabled';
             """)
     ];
 
@@ -216,11 +250,12 @@ public sealed class SqliteProfileRepository : IProfileRepository
         command.CommandText = """
             INSERT INTO BackupProfile (
                 Id, Name, Host, Port, DatabaseName, Username, SecretRef, HasPassword, TlsMode, TlsCaPath,
-                SelectedTablesJson, OutputDirectory, FileNamePattern, CompressOutput, ScheduleEnabled, ScheduleKind,
-                ScheduleTime, ScheduleDays, TimeZoneId, IsEnabled, CreatedAtUtc, UpdatedAtUtc, LastRunAtUtc)
+                SelectedTablesJson, OutputDirectory, FileNamePattern, CompressOutput, AutoUploadEnabled,
+                ScheduleEnabled, ScheduleKind, ScheduleTime, ScheduleDays, TimeZoneId, IsEnabled,
+                CreatedAtUtc, UpdatedAtUtc, LastRunAtUtc)
             VALUES (
                 @id, @name, @host, @port, @database, @username, @secretRef, @hasPassword, @tlsMode, @tlsCaPath,
-                @tables, @outputDir, @pattern, @compressOutput, @scheduleEnabled, @scheduleKind,
+                @tables, @outputDir, @pattern, @compressOutput, @autoUploadEnabled, @scheduleEnabled, @scheduleKind,
                 @scheduleTime, @scheduleDays, @timeZone, @isEnabled, @createdAt, @updatedAt, @lastRunAt);
             """;
         Bind(command, profile);
@@ -236,7 +271,8 @@ public sealed class SqliteProfileRepository : IProfileRepository
                 Name = @name, Host = @host, Port = @port, DatabaseName = @database, Username = @username,
                 SecretRef = @secretRef, HasPassword = @hasPassword, TlsMode = @tlsMode, TlsCaPath = @tlsCaPath,
                 SelectedTablesJson = @tables, OutputDirectory = @outputDir, FileNamePattern = @pattern,
-                CompressOutput = @compressOutput, ScheduleEnabled = @scheduleEnabled, ScheduleKind = @scheduleKind,
+                CompressOutput = @compressOutput, AutoUploadEnabled = @autoUploadEnabled,
+                ScheduleEnabled = @scheduleEnabled, ScheduleKind = @scheduleKind,
                 ScheduleTime = @scheduleTime, ScheduleDays = @scheduleDays, TimeZoneId = @timeZone,
                 IsEnabled = @isEnabled, CreatedAtUtc = @createdAt, UpdatedAtUtc = @updatedAt, LastRunAtUtc = @lastRunAt
             WHERE Id = @id;
@@ -296,6 +332,7 @@ public sealed class SqliteProfileRepository : IProfileRepository
         command.AddParameter("@outputDir", profile.OutputDirectory);
         command.AddParameter("@pattern", profile.FileNamePattern);
         command.AddParameter("@compressOutput", profile.CompressOutput ? 1 : 0);
+        command.AddParameter("@autoUploadEnabled", profile.AutoUploadEnabled ? 1 : 0);
         command.AddParameter("@scheduleEnabled", profile.ScheduleEnabled ? 1 : 0);
         command.AddParameter("@scheduleKind", profile.ScheduleKind.ToString());
         command.AddParameter("@scheduleTime", profile.ScheduleTime?.ToString("HH:mm", CultureInfo.InvariantCulture));
@@ -325,6 +362,7 @@ public sealed class SqliteProfileRepository : IProfileRepository
             OutputDirectory = reader.GetString(reader.GetOrdinal("OutputDirectory")),
             FileNamePattern = reader.GetString(reader.GetOrdinal("FileNamePattern")),
             CompressOutput = reader.GetInt64(reader.GetOrdinal("CompressOutput")) == 1,
+            AutoUploadEnabled = reader.GetInt64(reader.GetOrdinal("AutoUploadEnabled")) == 1,
             ScheduleEnabled = reader.GetInt64(reader.GetOrdinal("ScheduleEnabled")) == 1,
             ScheduleKind = Enum.TryParse<ScheduleKind>(reader.GetString(reader.GetOrdinal("ScheduleKind")), out var kind) ? kind : ScheduleKind.Daily,
             TimeZoneId = reader.GetString(reader.GetOrdinal("TimeZoneId")),

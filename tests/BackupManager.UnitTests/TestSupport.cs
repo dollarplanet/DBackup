@@ -167,11 +167,12 @@ internal sealed class TestContext : IAsyncDisposable
         Root = root;
         OutputDir = Path.Combine(root, "output");
         Directory.CreateDirectory(OutputDir);
+        Time = new FakeTimeProvider();
         Factory = new SqliteConnectionFactory(Path.Combine(root, "dbackup.db"));
         ProfileRepository = new SqliteProfileRepository(Factory);
         RunRepository = new SqliteRunRepository(Factory);
         SettingsRepository = new SqliteSettingsRepository(Factory);
-        Time = new FakeTimeProvider();
+        UploadRepository = new SqliteUploadJobRepository(Factory, Time);
         Secrets = new FakeSecretStore();
         Metadata = new FakeMetadataService();
         Tools = new FakeDumpToolService();
@@ -185,6 +186,7 @@ internal sealed class TestContext : IAsyncDisposable
     public SqliteProfileRepository ProfileRepository { get; }
     public SqliteRunRepository RunRepository { get; }
     public SqliteSettingsRepository SettingsRepository { get; }
+    public SqliteUploadJobRepository UploadRepository { get; }
     public FakeTimeProvider Time { get; }
     public FakeSecretStore Secrets { get; }
     public FakeMetadataService Metadata { get; }
@@ -238,7 +240,7 @@ internal sealed class TestContext : IAsyncDisposable
         return profile;
     }
 
-    public BackupCoordinator CreateCoordinator()
+    public BackupCoordinator CreateCoordinator(IBackupUploadQueue? uploadQueue = null)
         => new(
             ProfileRepository,
             RunRepository,
@@ -248,7 +250,8 @@ internal sealed class TestContext : IAsyncDisposable
             Runner,
             Settings,
             NullLogger<BackupCoordinator>.Instance,
-            Time);
+            Time,
+            uploadQueue);
 
     public async ValueTask DisposeAsync()
     {

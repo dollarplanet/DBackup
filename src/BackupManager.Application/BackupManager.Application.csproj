@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <ProjectReference Include="..\BackupManager.Contracts\BackupManager.Contracts.csproj" />
     <ProjectReference Include="..\BackupManager.Domain\BackupManager.Domain.csproj" />
   </ItemGroup>
   <ItemGroup>

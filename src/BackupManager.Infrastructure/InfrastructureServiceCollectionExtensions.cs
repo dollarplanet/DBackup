@@ -16,6 +16,9 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddSingleton<IProfileRepository, SqliteProfileRepository>();
         services.AddSingleton<IRunRepository, SqliteRunRepository>();
         services.AddSingleton<IAppSettingsRepository, SqliteSettingsRepository>();
+        services.AddSingleton<IUploadJobRepository, SqliteUploadJobRepository>();
+        services.AddSingleton<ICloudUploadClient>(sp =>
+            new HttpCloudUploadClient(sp.GetRequiredService<ILogger<HttpCloudUploadClient>>()));
         services.AddSingleton<IMySqlMetadataService, MySqlMetadataService>();
         services.AddSingleton<IDumpToolService, DumpToolService>();
         services.AddSingleton<IDumpRunner, DumpProcessRunner>();
@@ -45,6 +48,7 @@ public static class InfrastructureServiceCollectionExtensions
         });
         services.AddSingleton<IBackupScheduler, QuartzBackupScheduler>();
         services.AddHostedService<StartupHostedService>();
+        services.AddHostedService<BackupUploadWorker>();
         return services;
     }
 }

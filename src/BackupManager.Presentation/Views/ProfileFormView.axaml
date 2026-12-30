@@ -160,6 +160,15 @@
       </Border>
 
       <Border Classes="card">
+        <StackPanel Spacing="8">
+          <TextBlock Text="Auto Upload" FontSize="16" FontWeight="SemiBold" />
+          <CheckBox Content="Aktifkan auto upload untuk profil ini" IsChecked="{Binding AutoUploadEnabled, Mode=TwoWay}" />
+          <TextBlock Text="Setiap backup sukses dari profil ini otomatis diunggah ke Web API. URL, nama instance, dan API key tetap global dan diatur di halaman Pengaturan &amp; Status." Classes="hint" TextWrapping="Wrap" />
+          <TextBlock Text="Status upload tetap terpisah dari status backup. Jika upload gagal, backup lokal tetap sukses dan upload dapat dicoba ulang dari riwayat profil ini." Classes="hint" TextWrapping="Wrap" />
+        </StackPanel>
+      </Border>
+
+      <Border Classes="card">
         <StackPanel Spacing="12">
           <TextBlock Text="Jadwal" FontSize="16" FontWeight="SemiBold" />
           <CheckBox Content="Aktifkan jadwal backup" IsChecked="{Binding ScheduleEnabled, Mode=TwoWay}" />

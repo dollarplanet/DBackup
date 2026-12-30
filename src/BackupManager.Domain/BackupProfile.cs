@@ -16,6 +16,7 @@ public sealed class BackupProfile
     public string OutputDirectory { get; set; } = string.Empty;
     public string FileNamePattern { get; set; } = global::BackupManager.Domain.FileNamePattern.DefaultPattern;
     public bool CompressOutput { get; set; }
+    public bool AutoUploadEnabled { get; set; }
     public bool ScheduleEnabled { get; set; }
     public ScheduleKind ScheduleKind { get; set; } = ScheduleKind.Daily;
     public TimeOnly? ScheduleTime { get; set; }
@@ -44,6 +45,7 @@ public sealed class BackupProfile
         OutputDirectory = OutputDirectory,
         FileNamePattern = FileNamePattern,
         CompressOutput = CompressOutput,
+        AutoUploadEnabled = AutoUploadEnabled,
         ScheduleEnabled = ScheduleEnabled,
         ScheduleKind = ScheduleKind,
         ScheduleTime = ScheduleTime,

@@ -68,6 +68,13 @@
                     <Button Content="Salin Error" Command="{Binding CopyErrorCommand}" Classes="small" IsVisible="{Binding HasError}" />
                   </StackPanel>
                 </Grid>
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" IsVisible="{Binding HasUploadInfo}">
+                  <StackPanel Spacing="2">
+                    <TextBlock Text="{Binding UploadStatusText}" Foreground="{Binding UploadStatusBrush}" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding UploadDetailText}" IsVisible="{Binding HasUploadDetail}" Foreground="#92400E" FontSize="12" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <Button Grid.Column="1" Content="Coba Upload Lagi" Command="{Binding RetryUploadCommand}" Classes="small" IsVisible="{Binding CanRetryUpload}" VerticalAlignment="Top" />
+                </Grid>
                 <Border Background="#FEF2F2" CornerRadius="6" Padding="8" IsVisible="{Binding HasError}">
                   <TextBlock Text="{Binding ErrorText}" Foreground="#991B1B" FontSize="12" TextWrapping="Wrap" />
                 </Border>

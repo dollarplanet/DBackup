@@ -89,6 +89,8 @@ public sealed class AppSettings
     public int ConnectTimeoutSeconds { get; set; } = 15;
     public int ShutdownTimeoutSeconds { get; set; } = 60;
     public int PartialCleanupHours { get; set; } = 24;
+    public string? CloudApiBaseUrl { get; set; }
+    public string? CloudInstanceName { get; set; }
 
     public AppSettings Clone() => new()
     {
@@ -96,6 +98,8 @@ public sealed class AppSettings
         DumpToolPath = DumpToolPath,
         ConnectTimeoutSeconds = ConnectTimeoutSeconds,
         ShutdownTimeoutSeconds = ShutdownTimeoutSeconds,
-        PartialCleanupHours = PartialCleanupHours
+        PartialCleanupHours = PartialCleanupHours,
+        CloudApiBaseUrl = CloudApiBaseUrl,
+        CloudInstanceName = CloudInstanceName
     };
 }

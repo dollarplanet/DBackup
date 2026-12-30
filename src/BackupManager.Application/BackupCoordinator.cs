@@ -15,6 +15,7 @@ public sealed class BackupCoordinator : IBackupCoordinator, IDisposable
     private readonly IDumpToolService _tools;
     private readonly IDumpRunner _runner;
     private readonly IAppSettingsService _settings;
+    private readonly IBackupUploadQueue? _uploads;
     private readonly ILogger<BackupCoordinator> _logger;
     private readonly TimeProvider _time;
     private readonly ParallelSlotLimiter _limiter;
@@ -30,7 +31,8 @@ public sealed class BackupCoordinator : IBackupCoordinator, IDisposable
         IDumpRunner runner,
         IAppSettingsService settings,
         ILogger<BackupCoordinator> logger,
-        TimeProvider? timeProvider = null)
+        TimeProvider? timeProvider = null,
+        IBackupUploadQueue? uploads = null)
     {
         _profiles = profiles;
         _runs = runs;
@@ -39,6 +41,7 @@ public sealed class BackupCoordinator : IBackupCoordinator, IDisposable
         _tools = tools;
         _runner = runner;
         _settings = settings;
+        _uploads = uploads;
         _logger = logger;
         _time = timeProvider ?? TimeProvider.System;
         _limiter = new ParallelSlotLimiter(2);
@@ -663,6 +666,18 @@ public sealed class BackupCoordinator : IBackupCoordinator, IDisposable
             RunStatus.Cancelled => BackupPhase.Cancelled,
             _ => BackupPhase.Failed
         };
+
+        if (run.Status == RunStatus.Succeeded && outputPath is not null && _uploads is not null)
+        {
+            try
+            {
+                await _uploads.EnqueueForRunAsync(run, CancellationToken.None).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Backup berhasil tetapi gagal masuk antrean upload. RunId={RunId}", run.Id);
+            }
+        }
 
         _logger.LogInformation(
             "Backup selesai. RunId={RunId} ProfileId={ProfileId} Status={Status} ErrorCode={ErrorCode} Bytes={Bytes} DurationMs={DurationMs}",

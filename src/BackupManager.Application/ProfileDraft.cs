@@ -24,6 +24,7 @@ public sealed class ProfileDraft
     public string OutputDirectory { get; set; } = string.Empty;
     public string FileNamePattern { get; set; } = global::BackupManager.Domain.FileNamePattern.DefaultPattern;
     public bool CompressOutput { get; set; }
+    public bool AutoUploadEnabled { get; set; }
     public bool ScheduleEnabled { get; set; }
     public ScheduleKind ScheduleKind { get; set; } = ScheduleKind.Daily;
     public TimeOnly? ScheduleTime { get; set; }
@@ -52,6 +53,7 @@ public sealed class ProfileDraft
             OutputDirectory = OutputDirectory.Trim(),
             FileNamePattern = FileNamePattern.Trim(),
             CompressOutput = CompressOutput,
+            AutoUploadEnabled = AutoUploadEnabled,
             ScheduleEnabled = ScheduleEnabled,
             ScheduleKind = ScheduleKind,
             ScheduleTime = ScheduleTime,
@@ -82,6 +84,7 @@ public sealed class ProfileDraft
             OutputDirectory = profile.OutputDirectory,
             FileNamePattern = profile.FileNamePattern,
             CompressOutput = profile.CompressOutput,
+            AutoUploadEnabled = profile.AutoUploadEnabled,
             ScheduleEnabled = profile.ScheduleEnabled,
             ScheduleKind = profile.ScheduleKind,
             ScheduleTime = profile.ScheduleTime,

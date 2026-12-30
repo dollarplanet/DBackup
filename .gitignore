@@ -10,3 +10,5 @@ publish/
 *.db
 *.db-wal
 *.db-shm
+.env
+src/BackupManager.WebApi/data/

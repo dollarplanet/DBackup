@@ -93,6 +93,9 @@ public partial class ProfileFormViewModel : ObservableObject
     private bool _compressOutput;
 
     [ObservableProperty]
+    private bool _autoUploadEnabled;
+
+    [ObservableProperty]
     private ChoiceOption? _selectedTlsOption;
 
     [ObservableProperty]
@@ -230,6 +233,7 @@ public partial class ProfileFormViewModel : ObservableObject
             _existingHasPassword = false;
             RemoveStoredPassword = false;
             CompressOutput = false;
+            AutoUploadEnabled = false;
             PasswordHint = "Opsional. Kosongkan jika database tidak memakai password.";
             OnPropertyChanged(nameof(IsRemovePasswordVisible));
             OnPropertyChanged(nameof(IsPasswordInputEnabled));
@@ -266,6 +270,7 @@ public partial class ProfileFormViewModel : ObservableObject
         OutputDirectory = profile.OutputDirectory;
         FileNamePattern = profile.FileNamePattern;
         CompressOutput = profile.CompressOutput;
+        AutoUploadEnabled = profile.AutoUploadEnabled;
         ScheduleEnabled = profile.ScheduleEnabled;
         SelectedScheduleKindOption = ScheduleKindOptions.FirstOrDefault(o => o.Value == profile.ScheduleKind.ToString()) ?? ScheduleKindOptions[0];
         ScheduleTimeText = (profile.ScheduleTime ?? new TimeOnly(2, 0)).ToString("HH:mm", CultureInfo.InvariantCulture);
@@ -595,6 +600,7 @@ public partial class ProfileFormViewModel : ObservableObject
             OutputDirectory = OutputDirectory.Trim(),
             FileNamePattern = FileNamePattern.Trim(),
             CompressOutput = CompressOutput,
+            AutoUploadEnabled = AutoUploadEnabled,
             ScheduleEnabled = ScheduleEnabled,
             ScheduleKind = Enum.TryParse<ScheduleKind>(SelectedScheduleKindOption?.Value, out var kind) ? kind : ScheduleKind.Daily,
             ScheduleTime = scheduleTime,

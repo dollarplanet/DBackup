@@ -18,6 +18,7 @@ public partial class SettingsViewModel : ObservableObject
     private readonly INavigationService _navigation;
     private readonly IPlatformDialogService _dialogs;
     private readonly ILogger<SettingsViewModel> _logger;
+    private AppSettings? _lastLoadedSettings;
 
     [ObservableProperty]
     private string _globalParallelismText = "2";
@@ -59,6 +60,30 @@ public partial class SettingsViewModel : ObservableObject
     private string _bundledToolPath = string.Empty;
 
     [ObservableProperty]
+    private string _cloudApiBaseUrl = string.Empty;
+
+    [ObservableProperty]
+    private string _cloudInstanceName = string.Empty;
+
+    [ObservableProperty]
+    private string _cloudApiKeyInput = string.Empty;
+
+    [ObservableProperty]
+    private bool _isReplacingCloudApiKey;
+
+    [ObservableProperty]
+    private bool _isDeleteCloudApiKeyConfirmVisible;
+
+    [ObservableProperty]
+    private bool _hasStoredCloudApiKey;
+
+    [ObservableProperty]
+    private string _cloudApiKeyStatusText = "Belum ada API key tersimpan.";
+
+    [ObservableProperty]
+    private IBrush _cloudApiKeyStatusBrush = UiFormat.NeutralBrush;
+
+    [ObservableProperty]
     private bool _isBusy;
 
     [ObservableProperty]
@@ -94,6 +119,26 @@ public partial class SettingsViewModel : ObservableObject
         BundledToolPath = dumpTools.GetBundledToolsDirectory();
     }
 
+    public bool ShowCloudApiKeyField => !HasStoredCloudApiKey || IsReplacingCloudApiKey;
+    public bool CanReplaceCloudApiKey => HasStoredCloudApiKey && !IsReplacingCloudApiKey;
+    public bool CanDeleteCloudApiKey => HasStoredCloudApiKey && !IsReplacingCloudApiKey;
+    public bool ShowCancelReplaceCloudApiKey => HasStoredCloudApiKey && IsReplacingCloudApiKey;
+    public string CloudApiKeyFieldLabel => HasStoredCloudApiKey
+        ? "API key baru"
+        : "API key global (berlaku untuk semua profil)";
+
+    partial void OnHasStoredCloudApiKeyChanged(bool value) => NotifyCloudApiKeyUiChanged();
+    partial void OnIsReplacingCloudApiKeyChanged(bool value) => NotifyCloudApiKeyUiChanged();
+
+    private void NotifyCloudApiKeyUiChanged()
+    {
+        OnPropertyChanged(nameof(ShowCloudApiKeyField));
+        OnPropertyChanged(nameof(CanReplaceCloudApiKey));
+        OnPropertyChanged(nameof(CanDeleteCloudApiKey));
+        OnPropertyChanged(nameof(ShowCancelReplaceCloudApiKey));
+        OnPropertyChanged(nameof(CloudApiKeyFieldLabel));
+    }
+
     public async Task InitializeAsync()
     {
         ClearBanners();
@@ -105,6 +150,12 @@ public partial class SettingsViewModel : ObservableObject
             ShutdownTimeoutText = settings.ShutdownTimeoutSeconds.ToString(CultureInfo.InvariantCulture);
             PartialCleanupHoursText = settings.PartialCleanupHours.ToString(CultureInfo.InvariantCulture);
             DumpToolPath = settings.DumpToolPath ?? string.Empty;
+            CloudApiBaseUrl = settings.CloudApiBaseUrl ?? string.Empty;
+            CloudInstanceName = settings.CloudInstanceName ?? string.Empty;
+            CloudApiKeyInput = string.Empty;
+            IsReplacingCloudApiKey = false;
+            IsDeleteCloudApiKeyConfirmVisible = false;
+            _lastLoadedSettings = settings.Clone();
         }
         catch (Exception ex)
         {
@@ -112,6 +163,7 @@ public partial class SettingsViewModel : ObservableObject
             ShowError("Pengaturan gagal dimuat dari database lokal.");
         }
 
+        await RefreshCloudKeyStatusAsync();
         await RefreshStatusAsync();
     }
 
@@ -133,20 +185,65 @@ public partial class SettingsViewModel : ObservableObject
             return;
         }
 
+        var newApiKey = CloudApiKeyInput.Trim();
+        if (IsReplacingCloudApiKey && newApiKey.Length == 0)
+        {
+            ShowError("API key baru wajib diisi, atau tekan Batal untuk mempertahankan API key yang tersimpan.");
+            return;
+        }
+
         IsBusy = true;
         try
         {
+            var normalizedInstance = string.IsNullOrWhiteSpace(CloudInstanceName)
+                ? null
+                : CloudUploadSettings.NormalizeCloudInstanceName(CloudInstanceName);
+            var instanceNameInvalid = !string.IsNullOrWhiteSpace(CloudInstanceName) && string.IsNullOrEmpty(normalizedInstance);
             var settings = new AppSettings
             {
                 GlobalParallelism = parallelism,
                 ConnectTimeoutSeconds = connectTimeout,
                 ShutdownTimeoutSeconds = shutdownTimeout,
                 PartialCleanupHours = cleanupHours,
-                DumpToolPath = string.IsNullOrWhiteSpace(DumpToolPath) ? null : DumpToolPath.Trim()
+                DumpToolPath = string.IsNullOrWhiteSpace(DumpToolPath) ? null : DumpToolPath.Trim(),
+                CloudApiBaseUrl = string.IsNullOrWhiteSpace(CloudApiBaseUrl) ? null : CloudApiBaseUrl.Trim(),
+                CloudInstanceName = normalizedInstance
             };
+
+            var validationErrors = SettingsService.Validate(settings);
+            if (instanceNameInvalid)
+            {
+                validationErrors.Add("Nama instance hanya boleh berisi huruf, angka, dan garis bawah (maksimal 64 karakter).");
+            }
+
+            if (validationErrors.Count > 0)
+            {
+                throw new ProfileValidationException(validationErrors.Distinct().ToList());
+            }
+
             await _settings.SaveAsync(settings, CancellationToken.None);
+            try
+            {
+                if (newApiKey.Length > 0)
+                {
+                    await _secrets.StoreAsync(CloudUploadSettings.ApiKeySecretRef, newApiKey, CancellationToken.None);
+                }
+            }
+            catch (SecretStoreException ex)
+            {
+                await RollbackSettingsAsync();
+                ShowError($"Pengaturan tidak disimpan karena API key gagal diproses: {ex.SafeMessage}");
+                await RefreshCloudKeyStatusAsync();
+                return;
+            }
+
+            _lastLoadedSettings = settings.Clone();
+            CloudApiKeyInput = string.Empty;
+            IsReplacingCloudApiKey = false;
+            IsDeleteCloudApiKeyConfirmVisible = false;
             HasSuccess = true;
             SuccessMessage = "Pengaturan berhasil disimpan.";
+            await RefreshCloudKeyStatusAsync();
             await RefreshStatusAsync();
         }
         catch (ProfileValidationException ex)
@@ -157,6 +254,120 @@ public partial class SettingsViewModel : ObservableObject
         {
             _logger.LogError(ex, "Gagal menyimpan pengaturan.");
             ShowError("Pengaturan gagal disimpan karena kesalahan tak terduga.");
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    private async Task RollbackSettingsAsync()
+    {
+        if (_lastLoadedSettings is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await _settings.SaveAsync(_lastLoadedSettings.Clone(), CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Gagal mengembalikan pengaturan setelah perubahan API key gagal.");
+        }
+    }
+
+    private async Task RefreshCloudKeyStatusAsync()
+    {
+        try
+        {
+            var storedKey = await _secrets.RetrieveAsync(CloudUploadSettings.ApiKeySecretRef, CancellationToken.None);
+            HasStoredCloudApiKey = !string.IsNullOrWhiteSpace(storedKey);
+            CloudApiKeyStatusText = HasStoredCloudApiKey
+                ? "API key upload tersimpan di OS secret store."
+                : "Belum ada API key upload tersimpan.";
+            CloudApiKeyStatusBrush = HasStoredCloudApiKey ? UiFormat.SuccessBrush : UiFormat.NeutralBrush;
+        }
+        catch (SecretStoreException ex)
+        {
+            HasStoredCloudApiKey = false;
+            CloudApiKeyStatusText = $"Secret store tidak tersedia: {ex.SafeMessage}";
+            CloudApiKeyStatusBrush = UiFormat.DangerBrush;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Gagal memeriksa status API key upload.");
+            HasStoredCloudApiKey = false;
+            CloudApiKeyStatusText = "Status API key upload tidak dapat diperiksa.";
+            CloudApiKeyStatusBrush = UiFormat.DangerBrush;
+        }
+    }
+
+    [RelayCommand]
+    private void StartReplaceCloudApiKey()
+    {
+        if (!HasStoredCloudApiKey || IsReplacingCloudApiKey || IsBusy)
+        {
+            return;
+        }
+
+        IsDeleteCloudApiKeyConfirmVisible = false;
+        CloudApiKeyInput = string.Empty;
+        IsReplacingCloudApiKey = true;
+    }
+
+    [RelayCommand]
+    private void CancelReplaceCloudApiKey()
+    {
+        IsReplacingCloudApiKey = false;
+        CloudApiKeyInput = string.Empty;
+    }
+
+    [RelayCommand]
+    private void RequestDeleteCloudApiKey()
+    {
+        if (!HasStoredCloudApiKey || IsReplacingCloudApiKey || IsBusy)
+        {
+            return;
+        }
+
+        IsDeleteCloudApiKeyConfirmVisible = true;
+    }
+
+    [RelayCommand]
+    private void CancelDeleteCloudApiKey() => IsDeleteCloudApiKeyConfirmVisible = false;
+
+    [RelayCommand]
+    private async Task ConfirmDeleteCloudApiKeyAsync()
+    {
+        if (!HasStoredCloudApiKey || IsReplacingCloudApiKey || !IsDeleteCloudApiKeyConfirmVisible || IsBusy)
+        {
+            return;
+        }
+
+        ClearBanners();
+        IsBusy = true;
+        try
+        {
+            await _secrets.DeleteAsync(CloudUploadSettings.ApiKeySecretRef, CancellationToken.None);
+            IsDeleteCloudApiKeyConfirmVisible = false;
+            IsReplacingCloudApiKey = false;
+            CloudApiKeyInput = string.Empty;
+            await RefreshCloudKeyStatusAsync();
+            HasSuccess = true;
+            SuccessMessage = "API key upload berhasil dihapus.";
+        }
+        catch (SecretStoreException ex)
+        {
+            IsDeleteCloudApiKeyConfirmVisible = false;
+            ShowError($"API key gagal dihapus: {ex.SafeMessage}");
+        }
+        catch (Exception ex)
+        {
+            IsDeleteCloudApiKeyConfirmVisible = false;
+            _logger.LogError(ex, "Gagal menghapus API key upload.");
+            ShowError("API key gagal dihapus karena kesalahan tak terduga.");
         }
         finally
         {
