@@ -101,6 +101,9 @@ public static class SqliteDatabaseInitializer
                 Key TEXT PRIMARY KEY,
                 Value TEXT NOT NULL
             );
+            """),
+        (2, """
+            ALTER TABLE BackupProfile ADD COLUMN HasPassword INTEGER NOT NULL DEFAULT 1;
             """)
     ];
 
@@ -209,11 +212,11 @@ public sealed class SqliteProfileRepository : IProfileRepository
         await using var command = connection.CreateCommand();
         command.CommandText = """
             INSERT INTO BackupProfile (
-                Id, Name, Host, Port, DatabaseName, Username, SecretRef, TlsMode, TlsCaPath,
+                Id, Name, Host, Port, DatabaseName, Username, SecretRef, HasPassword, TlsMode, TlsCaPath,
                 SelectedTablesJson, OutputDirectory, FileNamePattern, ScheduleEnabled, ScheduleKind,
                 ScheduleTime, ScheduleDays, TimeZoneId, IsEnabled, CreatedAtUtc, UpdatedAtUtc, LastRunAtUtc)
             VALUES (
-                @id, @name, @host, @port, @database, @username, @secretRef, @tlsMode, @tlsCaPath,
+                @id, @name, @host, @port, @database, @username, @secretRef, @hasPassword, @tlsMode, @tlsCaPath,
                 @tables, @outputDir, @pattern, @scheduleEnabled, @scheduleKind,
                 @scheduleTime, @scheduleDays, @timeZone, @isEnabled, @createdAt, @updatedAt, @lastRunAt);
             """;
@@ -228,7 +231,7 @@ public sealed class SqliteProfileRepository : IProfileRepository
         command.CommandText = """
             UPDATE BackupProfile SET
                 Name = @name, Host = @host, Port = @port, DatabaseName = @database, Username = @username,
-                SecretRef = @secretRef, TlsMode = @tlsMode, TlsCaPath = @tlsCaPath,
+                SecretRef = @secretRef, HasPassword = @hasPassword, TlsMode = @tlsMode, TlsCaPath = @tlsCaPath,
                 SelectedTablesJson = @tables, OutputDirectory = @outputDir, FileNamePattern = @pattern,
                 ScheduleEnabled = @scheduleEnabled, ScheduleKind = @scheduleKind,
                 ScheduleTime = @scheduleTime, ScheduleDays = @scheduleDays, TimeZoneId = @timeZone,
@@ -283,6 +286,7 @@ public sealed class SqliteProfileRepository : IProfileRepository
         command.AddParameter("@database", profile.DatabaseName);
         command.AddParameter("@username", profile.Username);
         command.AddParameter("@secretRef", profile.SecretRef);
+        command.AddParameter("@hasPassword", profile.HasPassword ? 1 : 0);
         command.AddParameter("@tlsMode", profile.TlsMode.ToString());
         command.AddParameter("@tlsCaPath", profile.TlsCaPath);
         command.AddParameter("@tables", JsonSerializer.Serialize(profile.SelectedTables));
@@ -310,6 +314,7 @@ public sealed class SqliteProfileRepository : IProfileRepository
             DatabaseName = reader.GetString(reader.GetOrdinal("DatabaseName")),
             Username = reader.GetString(reader.GetOrdinal("Username")),
             SecretRef = reader.GetString(reader.GetOrdinal("SecretRef")),
+            HasPassword = reader.GetInt64(reader.GetOrdinal("HasPassword")) == 1,
             TlsMode = Enum.TryParse<TlsMode>(reader.GetString(reader.GetOrdinal("TlsMode")), out var tls) ? tls : TlsMode.Required,
             TlsCaPath = reader.IsDBNull(reader.GetOrdinal("TlsCaPath")) ? null : reader.GetString(reader.GetOrdinal("TlsCaPath")),
             SelectedTables = JsonSerializer.Deserialize<List<string>>(reader.GetString(reader.GetOrdinal("SelectedTablesJson"))) ?? new List<string>(),

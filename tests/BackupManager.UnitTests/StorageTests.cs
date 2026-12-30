@@ -30,6 +30,7 @@ public class SqliteStorageTests
         profile.ScheduleKind = ScheduleKind.Weekly;
         profile.ScheduleTime = new TimeOnly(3, 45);
         profile.ScheduleDays = [DayOfWeek.Monday, DayOfWeek.Friday];
+        profile.HasPassword = false;
         profile.TlsMode = TlsMode.Preferred;
         profile.TlsCaPath = "/etc/ssl/ca.pem";
 
@@ -41,6 +42,7 @@ public class SqliteStorageTests
         Assert.Equal(profile.Host, loaded.Host);
         Assert.Equal(profile.Port, loaded.Port);
         Assert.Equal(profile.SecretRef, loaded.SecretRef);
+        Assert.False(loaded.HasPassword);
         Assert.Equal(TlsMode.Preferred, loaded.TlsMode);
         Assert.Equal("/etc/ssl/ca.pem", loaded.TlsCaPath);
         Assert.Equal(["users", "orders"], loaded.SelectedTables);
@@ -63,6 +65,66 @@ public class SqliteStorageTests
         await ctx.ProfileRepository.UpdateLastRunAsync(profile.Id, new DateTime(2026, 12, 29, 12, 0, 0, DateTimeKind.Utc), CancellationToken.None);
         var withRun = await ctx.ProfileRepository.GetByIdAsync(profile.Id, CancellationToken.None);
         Assert.Equal(new DateTime(2026, 12, 29, 12, 0, 0, DateTimeKind.Utc), withRun!.LastRunAtUtc);
+    }
+
+    [Fact]
+    public async Task Migration_FromSchemaV1_AddsHasPasswordDefaultingToTrue()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "dbackup-tests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        var dbPath = Path.Combine(root, "v1.db");
+        try
+        {
+            var factory = new SqliteConnectionFactory(dbPath);
+            await using (var connection = factory.Create())
+            {
+                await connection.OpenAsync();
+                await using var command = connection.CreateCommand();
+                command.CommandText = """
+                    CREATE TABLE BackupProfile (
+                        Id TEXT PRIMARY KEY, Name TEXT NOT NULL COLLATE NOCASE, Host TEXT NOT NULL, Port INTEGER NOT NULL,
+                        DatabaseName TEXT NOT NULL, Username TEXT NOT NULL, SecretRef TEXT NOT NULL, TlsMode TEXT NOT NULL,
+                        TlsCaPath TEXT NULL, SelectedTablesJson TEXT NOT NULL, OutputDirectory TEXT NOT NULL,
+                        FileNamePattern TEXT NOT NULL, ScheduleEnabled INTEGER NOT NULL, ScheduleKind TEXT NOT NULL,
+                        ScheduleTime TEXT NULL, ScheduleDays TEXT NOT NULL, TimeZoneId TEXT NOT NULL, IsEnabled INTEGER NOT NULL,
+                        CreatedAtUtc TEXT NOT NULL, UpdatedAtUtc TEXT NOT NULL, LastRunAtUtc TEXT NULL);
+                    CREATE TABLE BackupRun (
+                        Id TEXT PRIMARY KEY, ProfileId TEXT NOT NULL REFERENCES BackupProfile(Id) ON DELETE CASCADE,
+                        TriggerType TEXT NOT NULL, Status TEXT NOT NULL, CreatedAtUtc TEXT NOT NULL, StartedAtUtc TEXT NULL,
+                        FinishedAtUtc TEXT NULL, DurationMs INTEGER NULL, OutputPath TEXT NULL, PartialPath TEXT NULL,
+                        OutputBytes INTEGER NOT NULL DEFAULT 0, ErrorCode TEXT NULL, SafeErrorMessage TEXT NULL,
+                        ToolVersion TEXT NULL, TablesSnapshotJson TEXT NOT NULL DEFAULT '[]');
+                    CREATE TABLE AppSettings (Key TEXT PRIMARY KEY, Value TEXT NOT NULL);
+                    INSERT INTO BackupProfile VALUES (
+                        '11111111-1111-1111-1111-111111111111', 'Legacy', 'db.local', 3306, 'billing', 'backup', 'ref-1',
+                        'Required', NULL, '["users"]', '/tmp/out', '{profile}_{timestamp}_{id}.sql', 0, 'Daily', '02:00', '[]',
+                        'UTC', 1, '2026-01-01T00:00:00.0000000Z', '2026-01-01T00:00:00.0000000Z', NULL);
+                    PRAGMA user_version = 1;
+                    """;
+                await command.ExecuteNonQueryAsync();
+            }
+
+            await SqliteDatabaseInitializer.InitializeAsync(factory);
+
+            var repository = new SqliteProfileRepository(factory);
+            var legacy = await repository.GetByIdAsync(Guid.Parse("11111111-1111-1111-1111-111111111111"), CancellationToken.None);
+            Assert.NotNull(legacy);
+            Assert.True(legacy!.HasPassword);
+            Assert.Equal("Legacy", legacy.Name);
+
+            await using (var connection = factory.Create())
+            {
+                await connection.OpenAsync();
+                await using var command = connection.CreateCommand();
+                command.CommandText = "PRAGMA user_version;";
+                Assert.Equal(SqliteDatabaseInitializer.LatestVersion, Convert.ToInt32(await command.ExecuteScalarAsync()));
+            }
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            try { Directory.Delete(root, recursive: true); } catch { }
+        }
     }
 
     [Fact]
@@ -170,7 +232,7 @@ public class SqliteStorageTests
 
         await ctx.ProfileRepository.DeleteAsync(profile.Id, CancellationToken.None);
         Assert.Equal(0, await ctx.RunRepository.CountAsync(profile.Id, CancellationToken.None));
-        Assert.Equal(0, (await ctx.RunRepository.GetActiveRunsAsync(CancellationToken.None)).Count);
+        Assert.Empty(await ctx.RunRepository.GetActiveRunsAsync(CancellationToken.None));
     }
 
     [Fact]

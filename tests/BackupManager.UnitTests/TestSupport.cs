@@ -36,6 +36,7 @@ internal sealed class FakeSecretStore : ISecretStore
 
     public Task DeleteAsync(string secretRef, CancellationToken ct)
     {
+        if (!Available) throw new SecretStoreException(ErrorCodes.SecretStoreUnavailable, "Secret store tidak tersedia.");
         Secrets.Remove(secretRef);
         return Task.CompletedTask;
     }
@@ -46,10 +47,12 @@ internal sealed class FakeMetadataService : IMySqlMetadataService
     public List<string> Tables { get; set; } = ["users", "orders", "invoices"];
     public string? FailureMessage { get; set; }
     public int TestConnectionCalls;
+    public List<ConnectionRequest> Requests { get; } = new();
 
     public Task<ConnectionTestResult> TestConnectionAsync(ConnectionRequest request, CancellationToken ct)
     {
         Interlocked.Increment(ref TestConnectionCalls);
+        lock (Requests) { Requests.Add(request); }
         if (FailureMessage is not null)
         {
             return Task.FromResult(new ConnectionTestResult(false, FailureMessage));

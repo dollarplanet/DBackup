@@ -9,6 +9,7 @@ public sealed class BackupProfile
     public string DatabaseName { get; set; } = string.Empty;
     public string Username { get; set; } = string.Empty;
     public string SecretRef { get; set; } = string.Empty;
+    public bool HasPassword { get; set; } = true;
     public TlsMode TlsMode { get; set; } = TlsMode.Required;
     public string? TlsCaPath { get; set; }
     public List<string> SelectedTables { get; set; } = new();
@@ -35,6 +36,7 @@ public sealed class BackupProfile
         DatabaseName = DatabaseName,
         Username = Username,
         SecretRef = SecretRef,
+        HasPassword = HasPassword,
         TlsMode = TlsMode,
         TlsCaPath = TlsCaPath,
         SelectedTables = new List<string>(SelectedTables),

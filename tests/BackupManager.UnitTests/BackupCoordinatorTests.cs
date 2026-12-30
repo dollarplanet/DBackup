@@ -64,6 +64,23 @@ public class BackupCoordinatorTests
     }
 
     [Fact]
+    public async Task RunAsync_PasswordlessProfile_UsesEmptyPasswordAndSkipsSecretStore()
+    {
+        await using var ctx = await TestContext.CreateAsync();
+        var profile = ctx.NewProfile("Tanpa Password");
+        profile.HasPassword = false;
+        await ctx.AddProfileAsync(profile, password: null);
+        ctx.Secrets.Available = false; // profil tanpa password tidak boleh membutuhkan secret store
+        var coordinator = ctx.CreateCoordinator();
+
+        var run = await coordinator.RunAsync(profile.Id, TriggerType.Manual);
+
+        Assert.Equal(RunStatus.Succeeded, run.Status);
+        var request = Assert.Single(ctx.Runner.Requests);
+        Assert.Equal(string.Empty, request.Password);
+    }
+
+    [Fact]
     public async Task RunAsync_NonZeroExit_DeletesPartialAndRecordsSafeFailure()
     {
         await using var ctx = await TestContext.CreateAsync();

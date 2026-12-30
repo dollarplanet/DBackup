@@ -61,10 +61,11 @@
               <TextBox Text="{Binding Username}" PlaceholderText="backup_user" />
             </StackPanel>
             <StackPanel Grid.Column="1" Spacing="4">
-              <TextBlock Text="Password *" Classes="label" />
-              <TextBox Text="{Binding Password}" PasswordChar="●" PlaceholderText="Password" />
+              <TextBlock Text="Password (opsional)" Classes="label" />
+              <TextBox Text="{Binding Password}" PasswordChar="●" PlaceholderText="Password" IsEnabled="{Binding IsPasswordInputEnabled}" />
             </StackPanel>
           </Grid>
+          <CheckBox Content="Hapus password tersimpan (database tanpa password)" IsChecked="{Binding RemoveStoredPassword, Mode=TwoWay}" IsVisible="{Binding IsRemovePasswordVisible}" />
           <TextBlock Text="{Binding PasswordHint}" Classes="hint" />
 
           <Grid ColumnDefinitions="*,*" ColumnSpacing="12">

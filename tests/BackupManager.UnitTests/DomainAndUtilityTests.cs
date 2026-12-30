@@ -68,7 +68,7 @@ public class ProfileValidatorTests
     [Fact]
     public void Validate_ValidProfile_NoErrors()
     {
-        var errors = ProfileValidator.Validate(ValidProfile(), isNew: true, hasNewPassword: true, hasStoredSecret: false);
+        var errors = ProfileValidator.Validate(ValidProfile(), hasNewPassword: true, hasStoredSecret: false);
         Assert.Empty(errors);
     }
 
@@ -77,15 +77,26 @@ public class ProfileValidatorTests
     {
         var profile = ValidProfile();
         profile.SelectedTables.Clear();
-        var errors = ProfileValidator.Validate(profile, true, true, false);
+        var errors = ProfileValidator.Validate(profile, true, false);
         Assert.Contains(errors, e => e.Contains("tabel", StringComparison.OrdinalIgnoreCase));
     }
 
     [Fact]
-    public void Validate_NewProfileWithoutPassword_ReturnsError()
+    public void Validate_NewProfileWithoutPassword_IsAllowed()
     {
-        var errors = ProfileValidator.Validate(ValidProfile(), true, false, false);
-        Assert.Contains(errors, e => e.Contains("Password", StringComparison.Ordinal));
+        var profile = ValidProfile();
+        profile.HasPassword = false;
+        var errors = ProfileValidator.Validate(profile, hasNewPassword: false, hasStoredSecret: false);
+        Assert.Empty(errors);
+    }
+
+    [Fact]
+    public void Validate_ProfileWithPasswordFlagButMissingSecret_ReturnsError()
+    {
+        var profile = ValidProfile();
+        profile.HasPassword = true;
+        var errors = ProfileValidator.Validate(profile, hasNewPassword: false, hasStoredSecret: false);
+        Assert.Contains(errors, e => e.Contains("Password tersimpan", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -96,7 +107,7 @@ public class ProfileValidatorTests
         profile.ScheduleKind = ScheduleKind.Weekly;
         profile.ScheduleTime = new TimeOnly(3, 0);
         profile.ScheduleDays.Clear();
-        var errors = ProfileValidator.Validate(profile, true, true, false);
+        var errors = ProfileValidator.Validate(profile, true, false);
         Assert.Contains(errors, e => e.Contains("hari", StringComparison.OrdinalIgnoreCase));
     }
 
@@ -107,7 +118,7 @@ public class ProfileValidatorTests
         profile.ScheduleEnabled = true;
         profile.ScheduleTime = new TimeOnly(3, 0);
         profile.TimeZoneId = "Zona/Tidak-Ada";
-        var errors = ProfileValidator.Validate(profile, true, true, false);
+        var errors = ProfileValidator.Validate(profile, true, false);
         Assert.Contains(errors, e => e.Contains("Zona waktu", StringComparison.Ordinal));
     }
 
@@ -116,7 +127,7 @@ public class ProfileValidatorTests
     {
         var profile = ValidProfile();
         profile.OutputDirectory = "relative/path";
-        var errors = ProfileValidator.Validate(profile, true, true, false);
+        var errors = ProfileValidator.Validate(profile, true, false);
         Assert.Contains(errors, e => e.Contains("absolut", StringComparison.OrdinalIgnoreCase));
     }
 }

@@ -7,6 +7,7 @@ Target platform: **Linux x64** dan **Windows x64**.
 ## Fitur MVP
 
 - CRUD profil backup (tambah, ubah, hapus, aktif/nonaktif), nama profil unik case-insensitive.
+- Password opsional: database tanpa password dapat didaftarkan dengan mengosongkan field password. Saat mengedit profil ber-password, tersedia opsi *Hapus password tersimpan (database tanpa password)*.
 - Satu koneksi database dapat memiliki beberapa profil dengan pilihan tabel, output, dan jadwal berbeda.
 - Tes koneksi dan enumerasi **base table** via MySqlConnector; tabel yang hilang dari server ditandai *tidak tersedia* dan harus dihapus dari pilihan sebelum menyimpan.
 - Pilihan tabel: pilih semua, kosongkan, pilih subset, hapus yang tidak tersedia.
@@ -16,10 +17,10 @@ Target platform: **Linux x64** dan **Windows x64**.
 - Riwayat per profil dengan paging 100 record, buka folder output, dan salin pesan error aman.
 - Jadwal harian/mingguan dengan zona waktu IANA, misfire policy *skip* (DoNothing), next run ditampilkan; jadwal dibangun ulang dari profil saat startup.
 - Pemulihan startup: run `Queued`/`Running` dari sesi lama ditandai `Failed / APP_INTERRUPTED`, file partial milik aplikasi dibersihkan.
-- Password hanya di OS secret store:
+- Password (bila diisi) hanya di OS secret store:
   - Windows: Credential Manager (`advapi32.dll`).
   - Linux: Secret Service melalui `secret-tool` (libsecret).
-  - Tidak ada fallback plaintext; error eksplisit bila backend tidak tersedia.
+  - Tidak ada fallback plaintext; error eksplisit bila backend tidak tersedia. Profil tanpa password tidak mengakses secret store sama sekali (ditandai kolom `HasPassword` di SQLite, bukan password).
 - Redaksi log: password, username, host, connection string, dan URL berkredensial disamarkan sebelum masuk log; stderr mentah `mysqldump` tidak pernah disimpan ke database.
 
 ## Batasan yang diketahui (sesuai TDD MVP)

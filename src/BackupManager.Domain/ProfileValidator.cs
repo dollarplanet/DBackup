@@ -2,7 +2,7 @@ namespace BackupManager.Domain;
 
 public static class ProfileValidator
 {
-    public static List<string> Validate(BackupProfile profile, bool isNew, bool hasNewPassword, bool hasStoredSecret)
+    public static List<string> Validate(BackupProfile profile, bool hasNewPassword, bool hasStoredSecret)
     {
         var errors = new List<string>();
         ArgumentNullException.ThrowIfNull(profile);
@@ -42,11 +42,6 @@ public static class ProfileValidator
         if (string.IsNullOrWhiteSpace(profile.Username))
         {
             errors.Add("Username wajib diisi.");
-        }
-
-        if (profile.TlsMode == TlsMode.Required && profile.TlsCaPath is not null)
-        {
-            // CA path opsional; validasi keberadaan file dilakukan saat koneksi.
         }
 
         if (string.IsNullOrWhiteSpace(profile.OutputDirectory))
@@ -96,11 +91,9 @@ public static class ProfileValidator
             errors.Add("Pilih minimal satu tabel sebelum mengaktifkan profil atau jadwal.");
         }
 
-        if (isNew && !hasNewPassword)
-        {
-            errors.Add("Password wajib diisi untuk profil baru.");
-        }
-        else if (!isNew && !hasNewPassword && !hasStoredSecret)
+        // Password bersifat opsional: database boleh tidak memakai password.
+        // Error hanya muncul bila profil ditandai memakai password tersimpan tetapi secret-nya tidak ditemukan.
+        if (profile.HasPassword && !hasNewPassword && !hasStoredSecret)
         {
             errors.Add("Password tersimpan tidak ditemukan. Masukkan kembali password untuk melanjutkan.");
         }

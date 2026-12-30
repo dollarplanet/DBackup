@@ -38,6 +38,177 @@ internal sealed class FakeScheduler : IBackupScheduler
     public Task<DateTimeOffset?> GetNextRunAsync(Guid profileId, CancellationToken ct) => Task.FromResult(NextRun);
 }
 
+public class ProfileServicePasswordOptionalTests
+{
+    private static ProfileDraft NewDraft(string name, string outputDir, string? password)
+        => new()
+        {
+            Name = name,
+            Host = "db.local",
+            Port = 3306,
+            DatabaseName = "billing",
+            Username = "backup",
+            NewPassword = password,
+            OutputDirectory = outputDir,
+            FileNamePattern = "{profile}_{timestamp}_{id}.sql",
+            SelectedTables = ["users"],
+            IsEnabled = true,
+            ScheduleEnabled = false,
+            TimeZoneId = "UTC"
+        };
+
+    [Fact]
+    public async Task SaveAsync_NewProfileWithoutPassword_SucceedsWithoutTouchingSecretStore()
+    {
+        await using var ctx = await TestContext.CreateAsync();
+        ctx.Secrets.Available = false;
+        var scheduler = new FakeScheduler();
+        var service = new ProfileService(ctx.ProfileRepository, ctx.Secrets, scheduler, NullLogger<ProfileService>.Instance, ctx.Time);
+
+        var saved = await service.SaveAsync(NewDraft("Tanpa Password", ctx.OutputDir, password: null), CancellationToken.None);
+
+        Assert.False(saved.HasPassword);
+        Assert.Empty(ctx.Secrets.Secrets);
+        Assert.Contains(saved.Id, scheduler.Rescheduled);
+        var stored = await ctx.ProfileRepository.GetByIdAsync(saved.Id, CancellationToken.None);
+        Assert.NotNull(stored);
+        Assert.False(stored!.HasPassword);
+    }
+
+    [Fact]
+    public async Task SaveAsync_NewProfileWithPassword_StoresSecretAndSetsFlag()
+    {
+        await using var ctx = await TestContext.CreateAsync();
+        var service = new ProfileService(ctx.ProfileRepository, ctx.Secrets, new FakeScheduler(), NullLogger<ProfileService>.Instance, ctx.Time);
+
+        var saved = await service.SaveAsync(NewDraft("Dengan Password", ctx.OutputDir, "rahasia"), CancellationToken.None);
+
+        Assert.True(saved.HasPassword);
+        Assert.Equal("rahasia", ctx.Secrets.Secrets[saved.SecretRef]);
+    }
+
+    [Fact]
+    public async Task SaveAsync_RemoveStoredPassword_DeletesSecretAndClearsFlag()
+    {
+        await using var ctx = await TestContext.CreateAsync();
+        var profile = await ctx.AddProfileAsync(ctx.NewProfile("Hapus Password"), password: "lama");
+        var service = new ProfileService(ctx.ProfileRepository, ctx.Secrets, new FakeScheduler(), NullLogger<ProfileService>.Instance, ctx.Time);
+        var draft = ProfileDraft.FromProfile(profile);
+        draft.RemoveStoredPassword = true;
+        draft.NewPassword = "diabaikan";
+
+        var saved = await service.SaveAsync(draft, CancellationToken.None);
+
+        Assert.False(saved.HasPassword);
+        Assert.DoesNotContain(profile.SecretRef, ctx.Secrets.Secrets.Keys);
+        var stored = await ctx.ProfileRepository.GetByIdAsync(profile.Id, CancellationToken.None);
+        Assert.False(stored!.HasPassword);
+    }
+
+    [Fact]
+    public async Task SaveAsync_AddPasswordToPasswordlessProfile_StoresSecretAndSetsFlag()
+    {
+        await using var ctx = await TestContext.CreateAsync();
+        var profile = ctx.NewProfile("Tambah Password");
+        profile.HasPassword = false;
+        await ctx.AddProfileAsync(profile, password: null);
+        var service = new ProfileService(ctx.ProfileRepository, ctx.Secrets, new FakeScheduler(), NullLogger<ProfileService>.Instance, ctx.Time);
+        var draft = ProfileDraft.FromProfile(profile);
+        draft.NewPassword = "baru";
+
+        var saved = await service.SaveAsync(draft, CancellationToken.None);
+
+        Assert.True(saved.HasPassword);
+        Assert.Equal("baru", ctx.Secrets.Secrets[profile.SecretRef]);
+    }
+
+    [Fact]
+    public async Task SaveAsync_EditPasswordlessProfileWithBlankPassword_StaysPasswordless()
+    {
+        await using var ctx = await TestContext.CreateAsync();
+        var profile = ctx.NewProfile("Tetap Tanpa Password");
+        profile.HasPassword = false;
+        await ctx.AddProfileAsync(profile, password: null);
+        var service = new ProfileService(ctx.ProfileRepository, ctx.Secrets, new FakeScheduler(), NullLogger<ProfileService>.Instance, ctx.Time);
+        var draft = ProfileDraft.FromProfile(profile);
+        draft.Name = "Tetap Tanpa Password (Edit)";
+        ctx.Secrets.Available = false; // tidak boleh menyentuh secret store sama sekali
+
+        var saved = await service.SaveAsync(draft, CancellationToken.None);
+
+        Assert.False(saved.HasPassword);
+        Assert.Equal("Tetap Tanpa Password (Edit)", saved.Name);
+        Assert.Empty(ctx.Secrets.Secrets);
+    }
+
+    [Fact]
+    public async Task SaveAsync_PasswordProfileWithMissingSecret_StillFailsValidation()
+    {
+        await using var ctx = await TestContext.CreateAsync();
+        var profile = await ctx.AddProfileAsync(ctx.NewProfile("Secret Hilang"), password: null);
+        var service = new ProfileService(ctx.ProfileRepository, ctx.Secrets, new FakeScheduler(), NullLogger<ProfileService>.Instance, ctx.Time);
+        var draft = ProfileDraft.FromProfile(profile);
+
+        var ex = await Assert.ThrowsAsync<ProfileValidationException>(() => service.SaveAsync(draft, CancellationToken.None));
+        Assert.Contains(ex.Errors, e => e.Contains("Password tersimpan", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task SaveAsync_RemovePasswordWhenSecretStoreUnavailable_ReturnsActionableError()
+    {
+        await using var ctx = await TestContext.CreateAsync();
+        var profile = await ctx.AddProfileAsync(ctx.NewProfile("Gagal Hapus"), password: "lama");
+        var service = new ProfileService(ctx.ProfileRepository, ctx.Secrets, new FakeScheduler(), NullLogger<ProfileService>.Instance, ctx.Time);
+        var draft = ProfileDraft.FromProfile(profile);
+        draft.RemoveStoredPassword = true;
+        ctx.Secrets.Available = false;
+
+        var ex = await Assert.ThrowsAsync<ProfileValidationException>(() => service.SaveAsync(draft, CancellationToken.None));
+        Assert.Contains(ex.Errors, e => e.Contains("Secret store", StringComparison.OrdinalIgnoreCase));
+        var stored = await ctx.ProfileRepository.GetByIdAsync(profile.Id, CancellationToken.None);
+        Assert.True(stored!.HasPassword);
+        Assert.Equal("lama", ctx.Secrets.Secrets[profile.SecretRef]);
+    }
+
+    [Fact]
+    public async Task ConnectionService_NewProfileWithoutPassword_UsesEmptyPassword()
+    {
+        await using var ctx = await TestContext.CreateAsync();
+        var service = new ConnectionService(ctx.Metadata, ctx.Secrets, ctx.Settings, NullLogger<ConnectionService>.Instance);
+        var draft = new ProfileDraft { Host = "db", Port = 3306, DatabaseName = "billing", Username = "backup", NewPassword = null };
+
+        var test = await service.TestConnectionAsync(draft, CancellationToken.None);
+
+        Assert.True(test.Success);
+        Assert.Equal(string.Empty, ctx.Metadata.Requests[^1].Password);
+        var tables = await service.LoadTablesAsync(draft, CancellationToken.None);
+        Assert.True(tables.Success);
+        Assert.Equal(string.Empty, ctx.Metadata.Requests[^1].Password);
+    }
+
+    [Fact]
+    public async Task ConnectionService_PasswordlessProfileAndRemovePasswordDraft_UseEmptyPassword()
+    {
+        await using var ctx = await TestContext.CreateAsync();
+        var profile = ctx.NewProfile("Tanpa Password");
+        profile.HasPassword = false;
+        await ctx.AddProfileAsync(profile, password: null);
+        var service = new ConnectionService(ctx.Metadata, ctx.Secrets, ctx.Settings, NullLogger<ConnectionService>.Instance);
+
+        var passwordlessDraft = ProfileDraft.FromProfile(profile);
+        var result = await service.TestConnectionAsync(passwordlessDraft, CancellationToken.None);
+        Assert.True(result.Success);
+        Assert.Equal(string.Empty, ctx.Metadata.Requests[^1].Password);
+
+        var withPassword = await ctx.AddProfileAsync(ctx.NewProfile("Dengan Password"), password: "stored-pw");
+        var removeDraft = ProfileDraft.FromProfile(withPassword);
+        removeDraft.RemoveStoredPassword = true;
+        var removeResult = await service.TestConnectionAsync(removeDraft, CancellationToken.None);
+        Assert.True(removeResult.Success);
+        Assert.Equal(string.Empty, ctx.Metadata.Requests[^1].Password);
+    }
+}
+
 public class ProfileAndConnectionServiceTests
 {
     [Fact]
@@ -161,10 +332,11 @@ public class ProfileAndConnectionServiceTests
         Assert.False(failed.Success);
         Assert.Contains("Akses ditolak", failed.Message);
 
+        ctx.Metadata.FailureMessage = null;
         var noPassword = new ProfileDraft { Host = "db", DatabaseName = "billing", Username = "backup" };
-        var missing = await service.TestConnectionAsync(noPassword, CancellationToken.None);
-        Assert.False(missing.Success);
-        Assert.Contains("Password", missing.Message);
+        var emptyPasswordResult = await service.TestConnectionAsync(noPassword, CancellationToken.None);
+        Assert.True(emptyPasswordResult.Success);
+        Assert.Equal(string.Empty, ctx.Metadata.Requests[^1].Password);
     }
 }
 

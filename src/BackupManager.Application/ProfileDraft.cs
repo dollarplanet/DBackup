@@ -11,6 +11,13 @@ public sealed class ProfileDraft
     public string DatabaseName { get; set; } = string.Empty;
     public string Username { get; set; } = string.Empty;
     public string? NewPassword { get; set; }
+
+    /// <summary>Hapus password tersimpan sehingga profil menjadi profil tanpa password.</summary>
+    public bool RemoveStoredPassword { get; set; }
+
+    /// <summary>True bila profil tersimpan saat ini memakai password di secret store.</summary>
+    public bool ExistingHasPassword { get; set; }
+
     public TlsMode TlsMode { get; set; } = TlsMode.Required;
     public string? TlsCaPath { get; set; }
     public List<string> SelectedTables { get; set; } = new();
@@ -37,6 +44,7 @@ public sealed class ProfileDraft
             DatabaseName = DatabaseName.Trim(),
             Username = Username.Trim(),
             SecretRef = secretRef,
+            HasPassword = !RemoveStoredPassword && (!string.IsNullOrEmpty(NewPassword) || ExistingHasPassword),
             TlsMode = TlsMode,
             TlsCaPath = string.IsNullOrWhiteSpace(TlsCaPath) ? null : TlsCaPath.Trim(),
             SelectedTables = SelectedTables.Distinct(StringComparer.Ordinal).ToList(),
@@ -64,6 +72,8 @@ public sealed class ProfileDraft
             DatabaseName = profile.DatabaseName,
             Username = profile.Username,
             NewPassword = null,
+            RemoveStoredPassword = false,
+            ExistingHasPassword = profile.HasPassword,
             TlsMode = profile.TlsMode,
             TlsCaPath = profile.TlsCaPath,
             SelectedTables = new List<string>(profile.SelectedTables),

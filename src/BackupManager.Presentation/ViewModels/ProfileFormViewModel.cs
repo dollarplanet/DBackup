@@ -44,6 +44,7 @@ public partial class ProfileFormViewModel : ObservableObject
     private Guid? _profileId;
     private string? _existingSecretRef;
     private BackupProfile? _existingProfile;
+    private bool _existingHasPassword;
     private bool _suppressPreview;
 
     [ObservableProperty]
@@ -53,7 +54,10 @@ public partial class ProfileFormViewModel : ObservableObject
     private string _subtitle = "Lengkapi data koneksi, pilih tabel, lalu atur output dan jadwal.";
 
     [ObservableProperty]
-    private string _passwordHint = "Password wajib diisi untuk profil baru.";
+    private string _passwordHint = "Opsional. Kosongkan jika database tidak memakai password.";
+
+    [ObservableProperty]
+    private bool _removeStoredPassword;
 
     [ObservableProperty]
     private string _name = string.Empty;
@@ -209,6 +213,8 @@ public partial class ProfileFormViewModel : ObservableObject
 
     public bool IsWeekly => SelectedScheduleKindOption?.Value == nameof(ScheduleKind.Weekly);
     public bool HasNoTables => Tables.Count == 0;
+    public bool IsRemovePasswordVisible => _profileId is not null && _existingHasPassword;
+    public bool IsPasswordInputEnabled => !RemoveStoredPassword;
 
     public async Task InitializeAsync(Guid? profileId)
     {
@@ -218,13 +224,16 @@ public partial class ProfileFormViewModel : ObservableObject
         {
             Title = "Tambah Profil";
             Subtitle = "Lengkapi data koneksi, pilih tabel, lalu atur output dan jadwal.";
-            PasswordHint = "Password wajib diisi untuk profil baru.";
+            _existingHasPassword = false;
+            RemoveStoredPassword = false;
+            PasswordHint = "Opsional. Kosongkan jika database tidak memakai password.";
+            OnPropertyChanged(nameof(IsRemovePasswordVisible));
+            OnPropertyChanged(nameof(IsPasswordInputEnabled));
             return;
         }
 
         Title = "Ubah Profil";
         Subtitle = "Perubahan jadwal langsung diterapkan setelah disimpan.";
-        PasswordHint = "Kosongkan untuk mempertahankan password tersimpan.";
         var profile = await _profileService.GetByIdAsync(profileId.Value, CancellationToken.None);
         if (profile is null)
         {
@@ -235,6 +244,13 @@ public partial class ProfileFormViewModel : ObservableObject
 
         _existingProfile = profile;
         _existingSecretRef = profile.SecretRef;
+        _existingHasPassword = profile.HasPassword;
+        RemoveStoredPassword = false;
+        PasswordHint = profile.HasPassword
+            ? "Kosongkan untuk mempertahankan password tersimpan, atau centang opsi hapus password di bawah."
+            : "Profil ini tidak memakai password. Isi hanya jika ingin menambahkan password.";
+        OnPropertyChanged(nameof(IsRemovePasswordVisible));
+        OnPropertyChanged(nameof(IsPasswordInputEnabled));
         _suppressPreview = true;
         Name = profile.Name;
         Host = profile.Host;
@@ -290,6 +306,16 @@ public partial class ProfileFormViewModel : ObservableObject
     }
 
     partial void OnScheduleTimeTextChanged(string value) => UpdateSchedulePreview();
+    partial void OnRemoveStoredPasswordChanged(bool value)
+    {
+        if (value)
+        {
+            Password = string.Empty;
+        }
+
+        OnPropertyChanged(nameof(IsPasswordInputEnabled));
+    }
+
     partial void OnScheduleEnabledChanged(bool value) => UpdateSchedulePreview();
     partial void OnSelectedTimeZoneOptionChanged(ChoiceOption? value) => UpdateSchedulePreview();
     partial void OnMondayChanged(bool value) => UpdateSchedulePreview();
@@ -555,6 +581,8 @@ public partial class ProfileFormViewModel : ObservableObject
             DatabaseName = DatabaseName.Trim(),
             Username = Username.Trim(),
             NewPassword = string.IsNullOrEmpty(Password) ? null : Password,
+            RemoveStoredPassword = RemoveStoredPassword,
+            ExistingHasPassword = _existingHasPassword,
             TlsMode = Enum.TryParse<TlsMode>(SelectedTlsOption?.Value, out var tls) ? tls : TlsMode.Required,
             TlsCaPath = string.IsNullOrWhiteSpace(TlsCaPath) ? null : TlsCaPath.Trim(),
             SelectedTables = Tables.Where(t => t.IsSelected && !t.IsUnavailable).Select(t => t.Name).ToList(),

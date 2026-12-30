@@ -378,6 +378,11 @@ public sealed class BackupCoordinator : IBackupCoordinator, IDisposable
 
     private async Task<string> RetrievePasswordAsync(BackupProfile profile, CancellationToken ct)
     {
+        if (!profile.HasPassword)
+        {
+            return string.Empty;
+        }
+
         string? password;
         try
         {

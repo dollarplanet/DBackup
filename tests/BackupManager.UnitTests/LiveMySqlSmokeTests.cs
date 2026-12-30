@@ -41,7 +41,15 @@ public class LiveMySqlSmokeTests
         profile.Username = user;
         profile.DatabaseName = database;
         profile.TlsMode = TlsMode.Preferred;
-        await ctx.AddProfileAsync(profile, password);
+        if (string.IsNullOrEmpty(password))
+        {
+            profile.HasPassword = false;
+            await ctx.AddProfileAsync(profile, password: null);
+        }
+        else
+        {
+            await ctx.AddProfileAsync(profile, password);
+        }
 
         var settings = new FakeSettingsService { Value = new AppSettings { DumpToolPath = toolPath, GlobalParallelism = 2 } };
         var metadata = new MySqlMetadataService(NullLogger<MySqlMetadataService>.Instance);
@@ -91,12 +99,16 @@ public class LiveMySqlSmokeTests
 
         var stored = await ctx.RunRepository.GetByIdAsync(run.Id, CancellationToken.None);
         Assert.Equal(RunStatus.Succeeded, stored!.Status);
-        Assert.Equal("MySQL", toolService.ResolveAsync(CancellationToken.None).Result.Flavor);
-        Assert.Equal("8.4.13", toolService.ResolveAsync(CancellationToken.None).Result.Version);
+        var resolvedTool = await toolService.ResolveAsync(CancellationToken.None);
+        Assert.Equal("MySQL", resolvedTool.Flavor);
+        Assert.Equal("8.4.13", resolvedTool.Version);
 
         // Password tidak boleh ada di database SQLite lokal.
-        var dbBytes = await File.ReadAllTextAsync(ctx.Factory.DatabasePath);
-        Assert.DoesNotContain(password, dbBytes);
+        if (!string.IsNullOrEmpty(password))
+        {
+            var dbBytes = await File.ReadAllTextAsync(ctx.Factory.DatabasePath);
+            Assert.DoesNotContain(password, dbBytes);
+        }
     }
 
     private static string? FindBundledTool()

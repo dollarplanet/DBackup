@@ -163,12 +163,14 @@ public sealed class ProfileService
 
         var id = draft.Id ?? Guid.NewGuid();
         var secretRef = existing?.SecretRef ?? $"dbackup-profile-{id:N}";
-        var hasNewPassword = !string.IsNullOrEmpty(draft.NewPassword);
+        var newPassword = draft.RemoveStoredPassword ? null : draft.NewPassword;
+        var hasNewPassword = !string.IsNullOrEmpty(newPassword);
+        var removingStoredPassword = !hasNewPassword && draft.RemoveStoredPassword;
         var errors = new List<string>();
         string? storedPassword = null;
         var hasStoredSecret = false;
 
-        if (existing is not null && !hasNewPassword)
+        if (existing is not null && existing.HasPassword && !draft.RemoveStoredPassword)
         {
             try
             {
@@ -177,7 +179,10 @@ public sealed class ProfileService
             }
             catch (SecretStoreException ex)
             {
-                errors.Add(ex.SafeMessage);
+                if (!hasNewPassword)
+                {
+                    errors.Add(ex.SafeMessage);
+                }
             }
         }
 
@@ -187,7 +192,7 @@ public sealed class ProfileService
         profile.LastRunAtUtc = existing?.LastRunAtUtc;
         profile.UpdatedAtUtc = now;
 
-        errors.AddRange(ProfileValidator.Validate(profile, existing is null, hasNewPassword, hasStoredSecret));
+        errors.AddRange(ProfileValidator.Validate(profile, hasNewPassword, hasStoredSecret));
 
         if (await _profiles.ExistsNameAsync(profile.Name, existing?.Id, ct).ConfigureAwait(false))
         {
@@ -203,16 +208,22 @@ public sealed class ProfileService
         {
             try
             {
-                await _secrets.StoreAsync(secretRef, draft.NewPassword!, ct).ConfigureAwait(false);
+                await _secrets.StoreAsync(secretRef, newPassword!, ct).ConfigureAwait(false);
             }
             catch (SecretStoreException ex)
             {
                 throw new ProfileValidationException([ex.SafeMessage]);
             }
-
-            if (existing is not null && storedPassword is null)
+        }
+        else if (removingStoredPassword && existing is not null && existing.HasPassword)
+        {
+            try
             {
-                // Password lama tidak bisa dibaca; tidak ada yang perlu dipulihkan bila penyimpanan DB gagal.
+                await _secrets.DeleteAsync(secretRef, ct).ConfigureAwait(false);
+            }
+            catch (SecretStoreException ex)
+            {
+                throw new ProfileValidationException([ex.SafeMessage]);
             }
         }
 
@@ -234,6 +245,10 @@ public sealed class ProfileService
                 try { await _secrets.DeleteAsync(secretRef, CancellationToken.None).ConfigureAwait(false); } catch { }
             }
             else if (hasNewPassword && existing is not null && storedPassword is not null)
+            {
+                try { await _secrets.StoreAsync(secretRef, storedPassword, CancellationToken.None).ConfigureAwait(false); } catch { }
+            }
+            else if (removingStoredPassword && existing is not null && storedPassword is not null)
             {
                 try { await _secrets.StoreAsync(secretRef, storedPassword, CancellationToken.None).ConfigureAwait(false); } catch { }
             }
@@ -375,14 +390,17 @@ public sealed class ConnectionService
             return (null, "Port harus di antara 1 dan 65535.");
         }
 
-        string? password = draft.NewPassword;
-        if (string.IsNullOrEmpty(password))
+        string? password;
+        if (!string.IsNullOrEmpty(draft.NewPassword) && !draft.RemoveStoredPassword)
         {
-            if (string.IsNullOrWhiteSpace(draft.ExistingSecretRef))
-            {
-                return (null, "Password wajib diisi.");
-            }
-
+            password = draft.NewPassword;
+        }
+        else if (draft.RemoveStoredPassword)
+        {
+            password = string.Empty;
+        }
+        else if (draft.ExistingHasPassword && !string.IsNullOrWhiteSpace(draft.ExistingSecretRef))
+        {
             try
             {
                 password = await _secrets.RetrieveAsync(draft.ExistingSecretRef, ct).ConfigureAwait(false);
@@ -396,6 +414,11 @@ public sealed class ConnectionService
             {
                 return (null, "Password tersimpan tidak ditemukan. Masukkan kembali password pada formulir.");
             }
+        }
+        else
+        {
+            // Profil baru tanpa password atau profil tanpa password: koneksi memakai password kosong.
+            password = string.Empty;
         }
 
         var settings = await _settings.GetAsync(ct).ConfigureAwait(false);
