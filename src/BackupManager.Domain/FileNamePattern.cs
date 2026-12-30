@@ -7,7 +7,7 @@ public static class FileNamePattern
 {
     public const string DefaultPattern = "{profile}_{timestamp}_{id}.sql";
 
-    private static readonly string[] Tokens = ["profile", "database", "timestamp", "id"];
+    private static readonly string[] Tokens = ["profile", "database", "timestamp", "datetime", "id"];
 
     public static IReadOnlyList<string> Validate(string? pattern, out string? error)
     {
@@ -53,7 +53,7 @@ public static class FileNamePattern
                 var token = pattern.Substring(i + 1, close - i - 1);
                 if (!Tokens.Contains(token, StringComparer.Ordinal))
                 {
-                    errors.Add($"Token '{{{token}}}' tidak dikenal. Token yang tersedia: {{profile}}, {{database}}, {{timestamp}}, {{id}}.");
+                    errors.Add($"Token '{{{token}}}' tidak dikenal. Token yang tersedia: {{profile}}, {{database}}, {{timestamp}}, {{datetime}}, {{id}}.");
                 }
 
                 i = close + 1;
@@ -84,11 +84,13 @@ public static class FileNamePattern
     {
         var shortId = runId.ToString("N")[..4];
         var timestamp = timestampUtc.ToUniversalTime().ToString("yyyyMMdd'T'HHmmss'Z'", CultureInfo.InvariantCulture);
+        var localDateTime = timestampUtc.ToLocalTime().ToString("yyyyMMdd_HHmm", CultureInfo.InvariantCulture);
 
         var result = pattern
             .Replace("{profile}", Sanitize(profileName), StringComparison.Ordinal)
             .Replace("{database}", Sanitize(databaseName), StringComparison.Ordinal)
             .Replace("{timestamp}", timestamp, StringComparison.Ordinal)
+            .Replace("{datetime}", localDateTime, StringComparison.Ordinal)
             .Replace("{id}", shortId, StringComparison.Ordinal);
 
         return result;

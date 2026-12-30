@@ -18,6 +18,25 @@ public class FileNamePatternTests
         Assert.Equal("Billing_Harian_db-1_20261229T103000Z_a13f.sql", result);
     }
 
+    [Fact]
+    public void Render_ReplacesDatetimeWithLocalComputerTime()
+    {
+        var local = new DateTime(2026, 12, 29, 10, 30, 0, DateTimeKind.Local);
+        var id = Guid.Parse("a13f0000-0000-0000-0000-000000000000");
+
+        var result = FileNamePattern.Render("{profile}_{datetime}_{timestamp}_{id}.sql", "Billing Harian", "db-1", local, id);
+
+        var expectedTimestamp = local.ToUniversalTime().ToString("yyyyMMdd'T'HHmmss'Z'", System.Globalization.CultureInfo.InvariantCulture);
+        Assert.Equal($"Billing_Harian_20261229_1030_{expectedTimestamp}_a13f.sql", result);
+    }
+
+    [Fact]
+    public void Validate_AcceptsDatetimeToken()
+    {
+        FileNamePattern.Validate("{profile}_{datetime}_{id}.sql", out var error);
+        Assert.Null(error);
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("backup.sqlx")]
