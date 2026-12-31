@@ -55,6 +55,21 @@
         </StackPanel>
       </Border>
 
+      <Border Classes="card" IsVisible="{Binding ShowTraySection}">
+        <StackPanel Spacing="12">
+          <TextBlock Text="Mode Tray &amp; Autostart" FontSize="16" FontWeight="SemiBold" />
+          <CheckBox Content="Aktifkan Mode Tray" IsChecked="{Binding TrayModeEnabled, Mode=TwoWay}" />
+          <TextBlock Text="Saat aktif, DBackup dimulai ke system tray tanpa menampilkan jendela. Menutup jendela akan menyembunyikannya ke tray; untuk keluar gunakan menu tray Keluar." Classes="hint" TextWrapping="Wrap" />
+          <StackPanel Spacing="6" IsVisible="{Binding ShowAutoStartOption}">
+            <CheckBox Content="Mulai otomatis saat login" IsChecked="{Binding AutoStartEnabled, Mode=TwoWay}" IsEnabled="{Binding IsAutoStartSupported}" />
+            <TextBlock Text="{Binding AutoStartHint}" Classes="hint" TextWrapping="Wrap" />
+          </StackPanel>
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Button Content="Simpan Pengaturan" Command="{Binding SaveCommand}" Classes="primary" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+
       <Border Classes="card">
         <StackPanel Spacing="12">
           <TextBlock Text="Executable mysqldump" FontSize="16" FontWeight="SemiBold" />

@@ -18,6 +18,8 @@ Target platform: **Linux x64** dan **Windows x64**.
 - Auto push file backup final ke Web API cloud: aktif/nonaktif per profil, sedangkan URL, nama instance, dan API key dipakai bersama dari pengaturan global. Status upload, retry otomatis, dan retry manual tampil di riwayat profil.
 - Riwayat per profil dengan paging 100 record, buka folder output, dan salin pesan error aman.
 - Jadwal harian/mingguan dengan zona waktu IANA, misfire policy *skip* (DoNothing), next run ditampilkan; jadwal dibangun ulang dari profil saat startup.
+- Mode Tray (khusus Windows): aplikasi dapat berjalan di system tray tanpa menampilkan jendela saat dimulai; menutup jendela akan menyembunyikannya ke tray dan keluar dilakukan lewat menu tray **Keluar**. Tersedia opsi autostart saat login yang hanya muncul saat Mode Tray aktif. Di Linux, aplikasi selalu dimulai dengan jendela normal.
+- Single instance: menjalankan DBackup kembali saat aplikasi sudah berjalan akan memunculkan jendela instance yang ada.
 - Pemulihan startup: run `Queued`/`Running` dari sesi lama ditandai `Failed / APP_INTERRUPTED`, file partial milik aplikasi dibersihkan.
 - Password (bila diisi) hanya di OS secret store:
   - Windows: Credential Manager (`advapi32.dll`).
@@ -109,6 +111,9 @@ Halaman **Pengaturan & Status**:
 - Batas pembersihan file partial lama (1–720 jam, default 24).
 - **Web API Auto Push (Global)**: URL dasar Web API, nama instance DBackup, dan API key. Pengaturan ini dipakai bersama oleh semua profil. API key disimpan di OS secret store dengan referensi tetap, bukan di SQLite. Field API key hanya tampil saat belum ada key atau setelah tombol **Ganti API Key** ditekan; tombol **Hapus API Key** menghapus key lewat konfirmasi inline.
 - Formulir profil memiliki saklar **Aktifkan auto upload untuk profil ini**. Saklar ini menentukan apakah backup sukses dari profil tersebut masuk antrean upload.
+- **Mode Tray (khusus Windows)**: saat aktif, DBackup dimulai ke system tray tanpa menampilkan jendela, tetap menjalankan scheduler di latar belakang, dan menutup jendela akan menyembunyikannya ke tray. Keluar aplikasi hanya lewat menu tray **Keluar**. Opsi ini tidak ditampilkan di Linux.
+- **Mulai otomatis saat login (khusus Windows)**: hanya tampil dan hanya dapat aktif saat Mode Tray aktif. Saat Mode Tray dimatikan, opsi ini otomatis nonaktif dan entri autostart dihapus saat pengaturan disimpan. Entri autostart ditulis ke `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` bernama `DBackup`.
+  - Di Linux, Mode Tray dan autostart tidak tersedia; aplikasi selalu dimulai dengan jendela normal. Entri autostart Linux lama (`~/.config/autostart/dbackup.desktop`) dihapus otomatis saat startup.
 
 ## Auto Push ke Web API
 
@@ -203,4 +208,4 @@ podman run -d --name dbackup-maria \
 - Argumen proses dibangun dengan `ArgumentList`, tanpa shell; nama database/tabel berasal dari metadata server dan dipisahkan dengan `--`.
 - Opsi dump: `--single-transaction`, `--skip-lock-tables`, `--hex-blob`, `--default-character-set=utf8mb4`, `--triggers`, `--skip-routines`, `--skip-events`, `--no-tablespaces`, `--protocol=TCP`; khusus klien MySQL ditambah `--column-statistics=0` dan `--set-gtid-purged=OFF`.
 - Mode TLS: `Required` (default; memakai `VERIFY_CA` bila CA path diisi), `Preferred`, `Disabled`. Opsi TLS disesuaikan untuk klien MySQL (`--ssl-mode`) dan MariaDB (`--ssl`, `--ssl-verify-server-cert`, `--skip-ssl`).
-- Menutup jendela saat ada backup aktif memunculkan dialog: **Tunggu selesai**, **Batalkan backup lalu keluar**, atau **Kembali**.
+- Menutup jendela saat Mode Tray nonaktif (termasuk seluruh platform Linux) dan ada backup aktif memunculkan dialog: **Tunggu selesai**, **Batalkan backup lalu keluar**, atau **Kembali**. Saat Mode Tray aktif di Windows, menutup jendela menyembunyikannya ke tray; memilih **Keluar** dari menu tray saat ada backup aktif menampilkan jendela dan dialog yang sama.

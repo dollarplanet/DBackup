@@ -17,9 +17,11 @@ public partial class SettingsViewModel : ObservableObject
     private readonly IBackupCoordinator _coordinator;
     private readonly INavigationService _navigation;
     private readonly IPlatformDialogService _dialogs;
+    private readonly IAutoStartService _autoStart;
     private readonly AppVersionInfo _appVersion;
     private readonly ILogger<SettingsViewModel> _logger;
     private AppSettings? _lastLoadedSettings;
+    private bool _lastAutoStartEnabled;
 
     [ObservableProperty]
     private string _globalParallelismText = "2";
@@ -32,6 +34,12 @@ public partial class SettingsViewModel : ObservableObject
 
     [ObservableProperty]
     private string _partialCleanupHoursText = "24";
+
+    [ObservableProperty]
+    private bool _trayModeEnabled;
+
+    [ObservableProperty]
+    private bool _autoStartEnabled;
 
     [ObservableProperty]
     private string _dumpToolPath = string.Empty;
@@ -107,6 +115,7 @@ public partial class SettingsViewModel : ObservableObject
         IBackupCoordinator coordinator,
         INavigationService navigation,
         IPlatformDialogService dialogs,
+        IAutoStartService autoStart,
         AppVersionInfo appVersion,
         ILogger<SettingsViewModel> logger)
     {
@@ -117,6 +126,7 @@ public partial class SettingsViewModel : ObservableObject
         _coordinator = coordinator;
         _navigation = navigation;
         _dialogs = dialogs;
+        _autoStart = autoStart;
         _appVersion = appVersion;
         _logger = logger;
         AppVersionText = appVersion.Display;
@@ -132,6 +142,26 @@ public partial class SettingsViewModel : ObservableObject
     public string CloudApiKeyFieldLabel => HasStoredCloudApiKey
         ? "API key baru"
         : "API key global (berlaku untuk semua profil)";
+
+    public bool ShowTraySection => _autoStart.IsSupported;
+    public bool ShowAutoStartOption => _autoStart.IsSupported && TrayModeEnabled;
+    public bool IsAutoStartSupported => _autoStart.IsSupported;
+    public string AutoStartHint => _autoStart.IsSupported
+        ? "Saat login, DBackup dijalankan otomatis ke system tray tanpa menampilkan jendela."
+        : _autoStart.UnsupportedReason ?? "Autostart tidak didukung di platform ini.";
+
+    partial void OnTrayModeEnabledChanged(bool value)
+    {
+        OnPropertyChanged(nameof(ShowAutoStartOption));
+        if (value)
+        {
+            AutoStartEnabled = _lastAutoStartEnabled;
+        }
+        else
+        {
+            AutoStartEnabled = false;
+        }
+    }
 
     partial void OnHasStoredCloudApiKeyChanged(bool value) => NotifyCloudApiKeyUiChanged();
     partial void OnIsReplacingCloudApiKeyChanged(bool value) => NotifyCloudApiKeyUiChanged();
@@ -161,6 +191,7 @@ public partial class SettingsViewModel : ObservableObject
             CloudApiKeyInput = string.Empty;
             IsReplacingCloudApiKey = false;
             IsDeleteCloudApiKeyConfirmVisible = false;
+            TrayModeEnabled = _autoStart.IsSupported && settings.TrayModeEnabled;
             _lastLoadedSettings = settings.Clone();
         }
         catch (Exception ex)
@@ -170,6 +201,7 @@ public partial class SettingsViewModel : ObservableObject
         }
 
         await RefreshCloudKeyStatusAsync();
+        await RefreshAutoStartStatusAsync();
         await RefreshStatusAsync();
     }
 
@@ -213,7 +245,8 @@ public partial class SettingsViewModel : ObservableObject
                 PartialCleanupHours = cleanupHours,
                 DumpToolPath = string.IsNullOrWhiteSpace(DumpToolPath) ? null : DumpToolPath.Trim(),
                 CloudApiBaseUrl = string.IsNullOrWhiteSpace(CloudApiBaseUrl) ? null : CloudApiBaseUrl.Trim(),
-                CloudInstanceName = normalizedInstance
+                CloudInstanceName = normalizedInstance,
+                TrayModeEnabled = _autoStart.IsSupported && TrayModeEnabled
             };
 
             var validationErrors = SettingsService.Validate(settings);
@@ -227,7 +260,47 @@ public partial class SettingsViewModel : ObservableObject
                 throw new ProfileValidationException(validationErrors.Distinct().ToList());
             }
 
+            var previousAutoStart = _lastAutoStartEnabled;
+            var desiredAutoStart = settings.TrayModeEnabled && AutoStartEnabled;
+            var autoStartChanged = desiredAutoStart != previousAutoStart;
             await _settings.SaveAsync(settings, CancellationToken.None);
+            try
+            {
+                if (autoStartChanged)
+                {
+                    await _autoStart.SetEnabledAsync(desiredAutoStart, CancellationToken.None);
+                }
+            }
+            catch (AutoStartException ex)
+            {
+                await RollbackSettingsAsync();
+                RestoreTrayModeUiFromLastSettings();
+                if (autoStartChanged)
+                {
+                    await TryRestoreAutoStartAsync(previousAutoStart);
+                }
+
+                ShowError($"Pengaturan tidak disimpan karena autostart gagal diatur: {ex.SafeMessage}");
+                await RefreshCloudKeyStatusAsync();
+                await RefreshAutoStartStatusAsync();
+                return;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Gagal mengatur autostart.");
+                await RollbackSettingsAsync();
+                RestoreTrayModeUiFromLastSettings();
+                if (autoStartChanged)
+                {
+                    await TryRestoreAutoStartAsync(previousAutoStart);
+                }
+
+                ShowError("Pengaturan tidak disimpan karena autostart gagal diatur.");
+                await RefreshCloudKeyStatusAsync();
+                await RefreshAutoStartStatusAsync();
+                return;
+            }
+
             try
             {
                 if (newApiKey.Length > 0)
@@ -238,12 +311,20 @@ public partial class SettingsViewModel : ObservableObject
             catch (SecretStoreException ex)
             {
                 await RollbackSettingsAsync();
+                RestoreTrayModeUiFromLastSettings();
+                if (autoStartChanged)
+                {
+                    await TryRestoreAutoStartAsync(previousAutoStart);
+                }
+
                 ShowError($"Pengaturan tidak disimpan karena API key gagal diproses: {ex.SafeMessage}");
                 await RefreshCloudKeyStatusAsync();
+                await RefreshAutoStartStatusAsync();
                 return;
             }
 
             _lastLoadedSettings = settings.Clone();
+            _lastAutoStartEnabled = desiredAutoStart;
             CloudApiKeyInput = string.Empty;
             IsReplacingCloudApiKey = false;
             IsDeleteCloudApiKeyConfirmVisible = false;
@@ -281,6 +362,50 @@ public partial class SettingsViewModel : ObservableObject
         catch (Exception ex)
         {
             _logger.LogError(ex, "Gagal mengembalikan pengaturan setelah perubahan API key gagal.");
+        }
+    }
+
+    private async Task RefreshAutoStartStatusAsync()
+    {
+        var enabled = false;
+        if (_autoStart.IsSupported)
+        {
+            try
+            {
+                enabled = await _autoStart.IsEnabledAsync(CancellationToken.None);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Gagal membaca status autostart.");
+            }
+        }
+
+        _lastAutoStartEnabled = enabled;
+        AutoStartEnabled = TrayModeEnabled && enabled;
+    }
+
+    private void RestoreTrayModeUiFromLastSettings()
+    {
+        if (_lastLoadedSettings is not null)
+        {
+            TrayModeEnabled = _lastLoadedSettings.TrayModeEnabled;
+        }
+    }
+
+    private async Task TryRestoreAutoStartAsync(bool enabled)
+    {
+        if (!_autoStart.IsSupported)
+        {
+            return;
+        }
+
+        try
+        {
+            await _autoStart.SetEnabledAsync(enabled, CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Gagal mengembalikan status autostart.");
         }
     }
 

@@ -8,6 +8,7 @@ namespace BackupManager.App.Views;
 public partial class MainWindow : Window
 {
     private bool _allowClose;
+    private bool _trayModeActive;
     private bool _startMaximized;
     private Size _lastNormalSize;
     private Action<WindowPlacement>? _savePlacement;
@@ -24,6 +25,17 @@ public partial class MainWindow : Window
     {
         _viewModel = viewModel;
         viewModel.CloseWindowRequested += OnCloseRequested;
+    }
+
+    public void SetTrayMode(bool enabled)
+    {
+        _trayModeActive = enabled;
+    }
+
+    public void CloseForExit()
+    {
+        _allowClose = true;
+        Close();
     }
 
     public void InitializeWindowPlacement(WindowPlacement? placement, Action<WindowPlacement> savePlacement)
@@ -98,14 +110,19 @@ public partial class MainWindow : Window
         }
     }
 
-    private void OnCloseRequested()
-    {
-        _allowClose = true;
-        Close();
-    }
+    private void OnCloseRequested() => CloseForExit();
 
     protected override void OnClosing(WindowClosingEventArgs e)
     {
+        if (!_allowClose && _trayModeActive)
+        {
+            e.Cancel = true;
+            _savePlacement?.Invoke(
+                new WindowPlacement(_lastNormalSize.Width, _lastNormalSize.Height, WindowState == WindowState.Maximized));
+            Hide();
+            return;
+        }
+
         if (!_allowClose && _viewModel is not null && _viewModel.HasActiveBackups)
         {
             e.Cancel = true;

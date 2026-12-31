@@ -23,6 +23,7 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddSingleton<IMySqlMetadataService, MySqlMetadataService>();
         services.AddSingleton<IDumpToolService, DumpToolService>();
         services.AddSingleton<IDumpRunner, DumpProcessRunner>();
+        services.AddSingleton<IAutoStartService, AutoStartService>();
 
         services.AddSingleton<ISecretStore>(sp =>
         {

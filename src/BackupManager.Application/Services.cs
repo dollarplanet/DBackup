@@ -20,6 +20,7 @@ public sealed class SettingsService : IAppSettingsService
     private const string PartialCleanupKey = "PartialCleanupHours";
     private const string CloudApiBaseUrlKey = "CloudApiBaseUrl";
     private const string CloudInstanceNameKey = "CloudInstanceName";
+    private const string TrayModeEnabledKey = "TrayModeEnabled";
 
     private readonly IAppSettingsRepository _repository;
     private readonly SemaphoreSlim _mutex = new(1, 1);
@@ -70,6 +71,11 @@ public sealed class SettingsService : IAppSettingsService
             settings.CloudInstanceName = CloudUploadSettings.NormalizeCloudInstanceName(instanceName);
         }
 
+        if (values.TryGetValue(TrayModeEnabledKey, out var trayMode) && bool.TryParse(trayMode, out var trayModeEnabled))
+        {
+            settings.TrayModeEnabled = trayModeEnabled;
+        }
+
         return settings;
     }
 
@@ -94,6 +100,10 @@ public sealed class SettingsService : IAppSettingsService
             await _repository.SetAsync(
                 CloudInstanceNameKey,
                 CloudUploadSettings.NormalizeCloudInstanceName(settings.CloudInstanceName),
+                ct).ConfigureAwait(false);
+            await _repository.SetAsync(
+                TrayModeEnabledKey,
+                settings.TrayModeEnabled ? "true" : "false",
                 ct).ConfigureAwait(false);
         }
         finally

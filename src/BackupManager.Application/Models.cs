@@ -91,6 +91,7 @@ public sealed class AppSettings
     public int PartialCleanupHours { get; set; } = 24;
     public string? CloudApiBaseUrl { get; set; }
     public string? CloudInstanceName { get; set; }
+    public bool TrayModeEnabled { get; set; }
 
     public AppSettings Clone() => new()
     {
@@ -100,6 +101,7 @@ public sealed class AppSettings
         ShutdownTimeoutSeconds = ShutdownTimeoutSeconds,
         PartialCleanupHours = PartialCleanupHours,
         CloudApiBaseUrl = CloudApiBaseUrl,
-        CloudInstanceName = CloudInstanceName
+        CloudInstanceName = CloudInstanceName,
+        TrayModeEnabled = TrayModeEnabled
     };
 }

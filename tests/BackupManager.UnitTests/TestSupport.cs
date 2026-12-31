@@ -160,6 +160,29 @@ internal sealed class FakeSettingsService : IAppSettingsService
     }
 }
 
+internal sealed class FakeAutoStartService : IAutoStartService
+{
+    public bool IsSupported { get; set; } = true;
+    public string? UnsupportedReason { get; set; }
+    public bool Enabled { get; set; }
+    public Exception? Failure { get; set; }
+    public List<bool> Calls { get; } = [];
+
+    public Task<bool> IsEnabledAsync(CancellationToken ct) => Task.FromResult(Enabled);
+
+    public Task SetEnabledAsync(bool enabled, CancellationToken ct)
+    {
+        Calls.Add(enabled);
+        if (Failure is not null)
+        {
+            throw Failure;
+        }
+
+        Enabled = enabled;
+        return Task.CompletedTask;
+    }
+}
+
 internal sealed class TestContext : IAsyncDisposable
 {
     private TestContext(string root)

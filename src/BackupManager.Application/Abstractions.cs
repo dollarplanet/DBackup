@@ -46,6 +46,25 @@ public interface ISecretStore
     Task DeleteAsync(string secretRef, CancellationToken ct);
 }
 
+public interface IAutoStartService
+{
+    bool IsSupported { get; }
+    string? UnsupportedReason { get; }
+    Task<bool> IsEnabledAsync(CancellationToken ct);
+    Task SetEnabledAsync(bool enabled, CancellationToken ct);
+}
+
+public sealed class AutoStartException : Exception
+{
+    public AutoStartException(string safeMessage, Exception? inner = null)
+        : base(safeMessage, inner)
+    {
+        SafeMessage = safeMessage;
+    }
+
+    public string SafeMessage { get; }
+}
+
 public sealed class SecretStoreException : Exception
 {
     public SecretStoreException(string errorCode, string safeMessage, Exception? inner = null)
