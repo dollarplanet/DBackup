@@ -12,6 +12,7 @@ public static class InfrastructureServiceCollectionExtensions
     public static IServiceCollection AddInfrastructure(this IServiceCollection services, IAppPaths paths)
     {
         services.AddSingleton(paths);
+        services.AddSingleton<WindowStateStore>();
         services.AddSingleton(sp => new SqliteConnectionFactory(paths.DatabasePath));
         services.AddSingleton<IProfileRepository, SqliteProfileRepository>();
         services.AddSingleton<IRunRepository, SqliteRunRepository>();

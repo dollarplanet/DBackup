@@ -69,7 +69,9 @@ public partial class App : Avalonia.Application
             }
 
             var mainViewModel = _host.Services.GetRequiredService<MainViewModel>();
+            var windowStateStore = _host.Services.GetRequiredService<WindowStateStore>();
             var window = new MainWindow { DataContext = mainViewModel };
+            window.InitializeWindowPlacement(windowStateStore.Load(), windowStateStore.Save);
             _host.Services.GetRequiredService<TopLevelAccessor>().TopLevel = window;
             window.BindViewModel(mainViewModel);
             desktop.MainWindow = window;
