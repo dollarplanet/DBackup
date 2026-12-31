@@ -43,14 +43,17 @@ jobs:
             project: src/BackupManager.App
             rid: linux-x64
             archive: tar.gz
+            verify_tools: true
           - name: desktop-win-x64
             project: src/BackupManager.App
             rid: win-x64
             archive: zip
+            verify_tools: true
           - name: webapi-linux-x64
             project: src/BackupManager.WebApi
             rid: linux-x64
             archive: tar.gz
+            verify_tools: false
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -73,12 +76,17 @@ jobs:
             -o "publish/${{ matrix.rid }}"
 
       - name: Verify bundled tools
+        if: matrix.verify_tools
         run: |
           if [ "${{ matrix.rid }}" = "linux-x64" ]; then
             test -x publish/linux-x64/tools/linux-x64/mysqldump
           else
             test -f publish/win-x64/tools/win-x64/mysqldump.exe
           fi
+
+      - name: Verify WebApi executable
+        if: matrix.name == 'webapi-linux-x64'
+        run: test -x publish/linux-x64/BackupManager.WebApi
 
       - name: Package
         run: |
