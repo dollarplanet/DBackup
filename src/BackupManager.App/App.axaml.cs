@@ -5,6 +5,7 @@ using Avalonia.Markup.Xaml;
 using BackupManager.App.Services;
 using BackupManager.App.Views;
 using BackupManager.Application;
+using BackupManager.Contracts;
 using BackupManager.Infrastructure;
 using BackupManager.Presentation;
 using Microsoft.Extensions.DependencyInjection;
@@ -50,6 +51,7 @@ public partial class App : Avalonia.Application
             builder.Logging.ClearProviders();
             builder.Services.AddSerilog(Log.Logger, dispose: false);
             builder.Services.AddSingleton<IAppPaths>(paths);
+            builder.Services.AddSingleton(new AppVersionInfo(AppVersion.GetDisplayVersion(typeof(App).Assembly)));
             builder.Services.AddApplication();
             builder.Services.AddInfrastructure(paths);
             builder.Services.AddSingleton<IUiDispatcher, AvaloniaUiDispatcher>();

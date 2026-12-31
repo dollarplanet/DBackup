@@ -66,6 +66,7 @@ public class SettingsCloudApiKeyViewModelTests
             new FakeBackupCoordinator(),
             new FakeNavigationService(),
             new FakePlatformDialogService(),
+            new AppVersionInfo("0.1.0"),
             NullLogger<SettingsViewModel>.Instance);
         return (vm, secrets, settings);
     }

@@ -1,0 +1,128 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  DOTNET_VERSION: '10.0.x'
+  DOTNET_NOLOGO: 'true'
+  DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+
+jobs:
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+      - name: Restore
+        run: dotnet restore DBackup.sln
+      - name: Unit tests
+        run: dotnet test tests/BackupManager.UnitTests/BackupManager.UnitTests.csproj -c Release --no-restore
+
+  publish:
+    name: Publish ${{ matrix.name }}
+    needs: test
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: desktop-linux-x64
+            project: src/BackupManager.App
+            rid: linux-x64
+            archive: tar.gz
+          - name: desktop-win-x64
+            project: src/BackupManager.App
+            rid: win-x64
+            archive: zip
+          - name: webapi-linux-x64
+            project: src/BackupManager.WebApi
+            rid: linux-x64
+            archive: tar.gz
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Resolve version
+        id: version
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+
+      - name: Publish
+        run: |
+          dotnet publish "${{ matrix.project }}" \
+            -c Release \
+            -r "${{ matrix.rid }}" \
+            --self-contained true \
+            -p:Version="${{ steps.version.outputs.version }}" \
+            -o "publish/${{ matrix.rid }}"
+
+      - name: Verify bundled tools
+        run: |
+          if [ "${{ matrix.rid }}" = "linux-x64" ]; then
+            test -x publish/linux-x64/tools/linux-x64/mysqldump
+          else
+            test -f publish/win-x64/tools/win-x64/mysqldump.exe
+          fi
+
+      - name: Package
+        run: |
+          set -euo pipefail
+          version="${{ steps.version.outputs.version }}"
+          case "${{ matrix.name }}" in
+            desktop-linux-x64) asset="DBackup-${version}-linux-x64" ;;
+            desktop-win-x64)   asset="DBackup-${version}-win-x64" ;;
+            webapi-linux-x64)  asset="DBackup-WebApi-${version}-linux-x64" ;;
+            *) echo "Unknown matrix name"; exit 1 ;;
+          esac
+
+          mkdir -p release
+          if [ "${{ matrix.archive }}" = "zip" ]; then
+            (cd "publish/${{ matrix.rid }}" && zip -r "../../release/${asset}.zip" .)
+            file="${asset}.zip"
+          else
+            tar -czf "release/${asset}.tar.gz" -C "publish/${{ matrix.rid }}" .
+            file="${asset}.tar.gz"
+          fi
+          (cd release && sha256sum "$file" > "${file}.sha256")
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          path: release/*
+          if-no-files-found: error
+
+  release:
+    name: Create GitHub Release
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+      - name: List release assets
+        run: ls -lh artifacts
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: artifacts/*
+          generate_release_notes: true
+          fail_on_unmatched_files: true

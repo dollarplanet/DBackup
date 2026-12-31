@@ -16,6 +16,8 @@ builder.Services.AddSingleton(sp => new BackupFileStore(
 builder.Services.AddSingleton<BackupUploadEndpoint>();
 
 var app = builder.Build();
+var version = AppVersion.GetDisplayVersion(typeof(Program).Assembly);
+app.Logger.LogInformation("DBackup Web API versi {Version} dimulai.", version);
 
 await app.Services.GetRequiredService<BackupFileStore>().InitializeAsync();
 if (configuration.Keys.Count == 0)
@@ -24,8 +26,8 @@ if (configuration.Keys.Count == 0)
 }
 else
 {
-    app.Logger.LogInformation("DBackup Web API siap. Instance={InstanceCount} StorageRoot={StorageRoot} MaxUploadBytes={MaxUploadBytes}",
-        configuration.Keys.Count, configuration.StorageRoot, configuration.MaxUploadBytes);
+    app.Logger.LogInformation("DBackup Web API siap. Version={Version} Instance={InstanceCount} StorageRoot={StorageRoot} MaxUploadBytes={MaxUploadBytes}",
+        version, configuration.Keys.Count, configuration.StorageRoot, configuration.MaxUploadBytes);
 }
 
 app.MapGet(UploadProtocol.HealthPath, () => Results.Json(new { status = "ok" }));

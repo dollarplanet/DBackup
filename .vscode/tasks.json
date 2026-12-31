@@ -1,0 +1,113 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "publish: linux-x64",
+      "type": "process",
+      "command": "dotnet",
+      "args": [
+        "publish",
+        "src/BackupManager.App",
+        "-c",
+        "Release",
+        "-r",
+        "linux-x64",
+        "--self-contained",
+        "true",
+        "-o",
+        "publish/linux-x64"
+      ],
+      "group": "build",
+      "problemMatcher": "$msbuild",
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated",
+        "clear": true
+      }
+    },
+    {
+      "label": "publish: win-x64",
+      "type": "process",
+      "command": "dotnet",
+      "args": [
+        "publish",
+        "src/BackupManager.App",
+        "-c",
+        "Release",
+        "-r",
+        "win-x64",
+        "--self-contained",
+        "true",
+        "-o",
+        "publish/win-x64"
+      ],
+      "group": "build",
+      "problemMatcher": "$msbuild",
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated",
+        "clear": true
+      }
+    },
+    {
+      "label": "publish: win-x64 (single-file)",
+      "type": "process",
+      "command": "dotnet",
+      "args": [
+        "publish",
+        "src/BackupManager.App",
+        "-c",
+        "Release",
+        "-r",
+        "win-x64",
+        "--self-contained",
+        "true",
+        "-p:PublishSingleFile=true",
+        "-p:IncludeNativeLibrariesForSelfExtract=true",
+        "-p:EnableCompressionInSingleFile=true",
+        "-o",
+        "publish/win-x64-single"
+      ],
+      "problemMatcher": "$msbuild",
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated",
+        "clear": true
+      }
+    },
+    {
+      "label": "publish: webapi (linux-x64)",
+      "type": "process",
+      "command": "dotnet",
+      "args": [
+        "publish",
+        "src/BackupManager.WebApi",
+        "-c",
+        "Release",
+        "-r",
+        "linux-x64",
+        "--self-contained",
+        "true",
+        "-o",
+        "publish/webapi-linux-x64"
+      ],
+      "group": "build",
+      "problemMatcher": "$msbuild",
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated",
+        "clear": true
+      }
+    },
+    {
+      "label": "publish: all (linux + win + webapi)",
+      "dependsOrder": "sequence",
+      "dependsOn": [
+        "publish: linux-x64",
+        "publish: win-x64",
+        "publish: webapi (linux-x64)"
+      ],
+      "problemMatcher": []
+    }
+  ]
+}

@@ -7,7 +7,6 @@
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
     <AssemblyName>DBackup</AssemblyName>
     <RootNamespace>BackupManager.App</RootNamespace>
-    <Version>0.1.0</Version>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\BackupManager.Application\BackupManager.Application.csproj" />

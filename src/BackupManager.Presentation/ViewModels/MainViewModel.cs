@@ -13,6 +13,7 @@ public partial class MainViewModel : ObservableObject, INavigationService
     private readonly IBackupCoordinator _coordinator;
     private readonly IBackupScheduler _scheduler;
     private readonly IUiDispatcher _dispatcher;
+    private readonly AppVersionInfo _appVersion;
     private readonly ILogger<MainViewModel> _logger;
 
     [ObservableProperty]
@@ -38,12 +39,14 @@ public partial class MainViewModel : ObservableObject, INavigationService
         IBackupCoordinator coordinator,
         IBackupScheduler scheduler,
         IUiDispatcher dispatcher,
+        AppVersionInfo appVersion,
         ILogger<MainViewModel> logger)
     {
         _services = services;
         _coordinator = coordinator;
         _scheduler = scheduler;
         _dispatcher = dispatcher;
+        _appVersion = appVersion;
         _logger = logger;
         _coordinator.ProgressChanged += OnProgressChanged;
         RefreshStatus();
@@ -52,6 +55,8 @@ public partial class MainViewModel : ObservableObject, INavigationService
     public event Action? CloseWindowRequested;
 
     public bool HasActiveBackups => _coordinator.HasActiveRuns;
+
+    public string AppVersionText => _appVersion.Display;
 
     public async Task ShowDashboardAsync()
     {

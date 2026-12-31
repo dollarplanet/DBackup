@@ -17,6 +17,7 @@
         <StackPanel DockPanel.Dock="Top" Margin="20,24,20,16" Spacing="2">
           <TextBlock Text="DBackup" FontSize="24" FontWeight="Bold" Foreground="White" />
           <TextBlock Text="Backup MySQL Desktop" FontSize="12" Foreground="#9CA3AF" />
+          <TextBlock Text="{Binding AppVersionText, StringFormat='Versi {0}'}" FontSize="11" Foreground="#6B7280" />
         </StackPanel>
 
         <StackPanel DockPanel.Dock="Bottom" Margin="16" Spacing="10">

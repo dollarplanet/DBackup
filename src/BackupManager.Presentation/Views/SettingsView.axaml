@@ -33,6 +33,10 @@
         <StackPanel Spacing="14">
           <TextBlock Text="Status Aplikasi" FontSize="16" FontWeight="SemiBold" />
           <StackPanel Spacing="4">
+            <TextBlock Text="Versi Aplikasi" Classes="label" />
+            <TextBlock Text="{Binding AppVersionText}" FontSize="13" Foreground="#111827" />
+          </StackPanel>
+          <StackPanel Spacing="4">
             <TextBlock Text="Secret Store (password)" Classes="label" />
             <StackPanel Orientation="Horizontal" Spacing="8">
               <Border Width="10" Height="10" CornerRadius="5" Background="{Binding SecretStatusBrush}" VerticalAlignment="Center" />

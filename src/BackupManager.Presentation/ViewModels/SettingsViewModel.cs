@@ -17,6 +17,7 @@ public partial class SettingsViewModel : ObservableObject
     private readonly IBackupCoordinator _coordinator;
     private readonly INavigationService _navigation;
     private readonly IPlatformDialogService _dialogs;
+    private readonly AppVersionInfo _appVersion;
     private readonly ILogger<SettingsViewModel> _logger;
     private AppSettings? _lastLoadedSettings;
 
@@ -106,6 +107,7 @@ public partial class SettingsViewModel : ObservableObject
         IBackupCoordinator coordinator,
         INavigationService navigation,
         IPlatformDialogService dialogs,
+        AppVersionInfo appVersion,
         ILogger<SettingsViewModel> logger)
     {
         _settings = settings;
@@ -115,9 +117,13 @@ public partial class SettingsViewModel : ObservableObject
         _coordinator = coordinator;
         _navigation = navigation;
         _dialogs = dialogs;
+        _appVersion = appVersion;
         _logger = logger;
+        AppVersionText = appVersion.Display;
         BundledToolPath = dumpTools.GetBundledToolsDirectory();
     }
+
+    public string AppVersionText { get; }
 
     public bool ShowCloudApiKeyField => !HasStoredCloudApiKey || IsReplacingCloudApiKey;
     public bool CanReplaceCloudApiKey => HasStoredCloudApiKey && !IsReplacingCloudApiKey;
